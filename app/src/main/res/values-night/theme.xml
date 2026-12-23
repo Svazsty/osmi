@@ -1,0 +1,7 @@
+<resources>
+    <style name="Theme.Luma" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:colorAccent">#73E2BE</item>
+        <item name="android:windowBackground">#101714</item>
+    </style>
+</resources>

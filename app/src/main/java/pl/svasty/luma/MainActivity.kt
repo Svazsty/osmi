@@ -1,0 +1,364 @@
+package pl.svasty.luma
+
+import android.content.Intent
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
+import androidx.compose.foundation.lazy.*
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.receiveAsFlow
+import androidx.compose.animation.*
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+class MainActivity : ComponentActivity() {
+    private val model by viewModels<LumaModel>()
+    private val requests = Channel<Intent>(Channel.UNLIMITED)
+    private var revision by mutableIntStateOf(0)
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        if (savedInstanceState == null) requests.trySend(intent)
+        setContent {
+            val prefs by model.prefs.collectAsStateWithLifecycle()
+            val theme = Theme.entries.find { it.name == prefs[model.themeKey] } ?: Theme.SYSTEM
+            val dark = when (theme) {
+                Theme.SYSTEM -> isSystemInDarkTheme()
+                Theme.LIGHT -> false
+                Theme.DARK -> true
+            }
+            val view = LocalView.current
+            SideEffect {
+                WindowCompat.getInsetsController(window, view).apply {
+                    isAppearanceLightStatusBars = !dark
+                    isAppearanceLightNavigationBars = !dark
+                }
+            }
+            MaterialTheme(colorScheme = if (dark) night else day) {
+                Home(model, theme, prefs[model.timeKey] == true, requests, revision)
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        requests.trySend(intent)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        revision++
+        model.resume()
+    }
+}
+
+private val day = lightColorScheme(
+    primary = Color(0xFF006B56), onPrimary = Color.White,
+    secondaryContainer = Color(0xFFD4F5E7), onSecondaryContainer = Color(0xFF005342),
+    background = Color(0xFFF4F7F4), onBackground = Color(0xFF152621),
+    surface = Color.White, onSurface = Color(0xFF162822),
+    surfaceVariant = Color(0xFFE5ECE8), onSurfaceVariant = Color(0xFF52665F),
+    primaryContainer = Color(0xFFD4F5E7), onPrimaryContainer = Color(0xFF005342),
+    outline = Color(0xFF647970), outlineVariant = Color(0xFFD5E1DA),
+    surfaceContainerLow = Color(0xFFFAFCFA), surfaceContainer = Color(0xFFF4F7F4),
+    surfaceContainerHigh = Color(0xFFEDF3EF)
+)
+private val night = darkColorScheme(
+    primary = Color(0xFF7BE4C0), onPrimary = Color(0xFF00382D),
+    secondaryContainer = Color(0xFF164C40), onSecondaryContainer = Color(0xFFA8F7DB),
+    background = Color(0xFF101714), onBackground = Color(0xFFEDF8F2),
+    surface = Color(0xFF1C2823), onSurface = Color(0xFFEDF8F2),
+    surfaceVariant = Color(0xFF25342E), onSurfaceVariant = Color(0xFFADBCB6),
+    primaryContainer = Color(0xFF164C40), onPrimaryContainer = Color(0xFFA8F7DB),
+    outline = Color(0xFFA2BAAE), outlineVariant = Color(0xFF34453C),
+    surfaceContainerLow = Color(0xFF18231F), surfaceContainer = Color(0xFF202E28),
+    surfaceContainerHigh = Color(0xFF24332D)
+)
+
+@Composable
+fun Symbol(id: Int, label: String? = null, size: Int = 22, tint: Color = LocalContentColor.current) {
+    Icon(painterResource(id), label, Modifier.size(size.dp), tint)
+}
+
+@Composable
+fun Mark(size: Int) {
+    Box(Modifier.size(size.dp).background(Color(0xFF006652), RoundedCornerShape((size/3).dp)),
+        contentAlignment = Alignment.Center) {
+        Image(painterResource(R.drawable.mark), null, Modifier.fillMaxSize())
+    }
+}
+
+@Composable
+private fun Home(model: LumaModel, theme: Theme, byTime: Boolean, requests: Channel<Intent>, revision: Int) {
+    val items by model.entries.collectAsStateWithLifecycle()
+    var tasks by rememberSaveable { mutableStateOf(true) }
+    var query by rememberSaveable { mutableStateOf<String?>(null) }
+    var settings by rememberSaveable { mutableStateOf(false) }
+    var editing by rememberSaveable { mutableStateOf<Long?>(null) }
+    var shared by rememberSaveable { mutableStateOf<String?>(null) }
+    var closed by rememberSaveable(tasks) { mutableStateOf(false) }
+    val host = remember { SnackbarHostState() }
+    val list = rememberLazyListState()
+    val prefs by model.prefs.collectAsStateWithLifecycle()
+    val enabled = remember(revision) { model.reminders.enabled() }
+    val precise = remember(revision) { model.reminders.precise() }
+
+    LaunchedEffect(model) {
+        for (msg in model.notices) {
+            if (host.showSnackbar(msg.text, if (msg.undo != null) "Cofnij" else null,
+                    duration = SnackbarDuration.Short) == SnackbarResult.ActionPerformed) model.undo(msg)
+        }
+    }
+    LaunchedEffect(requests) {
+        requests.receiveAsFlow().collect { request ->
+            if (request.action == Intent.ACTION_SEND) {
+                val text = request.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()
+                if (!text.isNullOrBlank()) {
+                    shared = text
+                    settings = false
+                    tasks = false
+                    editing = 0L
+                }
+            } else if (request.hasExtra("open")) {
+                settings = false
+                editing = request.getLongExtra("open", -1)
+            }
+        }
+    }
+    BackHandler(enabled = query != null && !settings && editing == null) { query = null }
+    if (settings) {
+        BackHandler { settings = false }
+        Settings(model, theme, byTime, enabled, precise, host) { settings = false }
+        return
+    }
+
+    val visible = remember(items, tasks, query, byTime) {
+        sortedEntries(items.orEmpty().filter {
+            it.task == tasks && it.text.contains(query.orEmpty().trim(), ignoreCase = true)
+        }, byTime)
+    }
+    val active = visible.filterNot { it.closed }
+    val archive = visible.filter { it.closed }
+    val groups = when {
+        byTime -> listOf("Najbliższe" to active.filter { it.times.isNotEmpty() },
+            "Bez przypomnienia" to active.filter { it.times.isEmpty() })
+        else -> listOf("Ważne" to active.filter { it.important },
+            "Pozostałe" to active.filterNot { it.important })
+    }
+    val c = MaterialTheme.colorScheme
+    val hasTimers = items.orEmpty().any { it.times.isNotEmpty() }
+    LaunchedEffect(tasks, query, byTime) { list.scrollToItem(0) }
+    Scaffold(snackbarHost = { SnackbarHost(host, Modifier.padding(bottom = 78.dp)) },
+        modifier = Modifier.imePadding()) { padding ->
+        Column(Modifier.padding(padding).widthIn(max = 680.dp).fillMaxSize()
+            .padding(horizontal = 18.dp)) {
+            Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 16.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                if (query == null) {
+                    Mark(37)
+                    Text("Luma", Modifier.padding(start = 11.dp).weight(1f), fontSize = 31.sp,
+                        fontWeight = FontWeight.Bold, letterSpacing = (-1.2).sp)
+                    IconButton(onClick = { query = "" }) { Symbol(R.drawable.ic_search, "Szukaj") }
+                    IconButton(onClick = { settings = true }) { Symbol(R.drawable.ic_settings, "Ustawienia") }
+                } else {
+                    val focus = remember { FocusRequester() }
+                    OutlinedTextField(query.orEmpty(), { query = it }, singleLine = true,
+                        modifier = Modifier.fillMaxWidth().focusRequester(focus),
+                        shape = RoundedCornerShape(18.dp), placeholder = { Text("Szukaj w zakładce") },
+                        trailingIcon = { IconButton(onClick = { query = null }) {
+                            Symbol(R.drawable.ic_close, "Zamknij wyszukiwanie")
+                        } })
+                    LaunchedEffect(Unit) { focus.requestFocus() }
+                }
+            }
+            Segments(listOf("Zadania", "Pomysły"), if (tasks) 0 else 1) { tasks = it == 0 }
+            if (hasTimers && (!enabled || !precise)) {
+                TextButton(onClick = { settings = true }) {
+                    Symbol(R.drawable.ic_bell, size = 16)
+                    Text(if (enabled) "  Przypomnienia mogą się opóźniać" else "  Powiadomienia wyłączone")
+                }
+            }
+            if (items != null && visible.isEmpty()) {
+                Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Box(Modifier.size(76.dp).background(c.primaryContainer, RoundedCornerShape(26.dp)),
+                            contentAlignment = Alignment.Center) {
+                            Symbol(if (query != null) R.drawable.ic_search else if (tasks)
+                                R.drawable.ic_check else R.drawable.ic_spark, size = 36, tint = c.primary)
+                        }
+                        Spacer(Modifier.height(20.dp))
+                        Text(when { query != null -> "Brak wyników"; tasks -> "Co dziś do zrobienia?"
+                            else -> "Co Ci chodzi po głowie?" }, fontWeight = FontWeight.SemiBold, fontSize = 20.sp)
+                        Spacer(Modifier.height(5.dp))
+                        Text(when { query != null -> "Spróbuj innego hasła."; tasks -> "Dodaj pierwsze zadanie."
+                            else -> "Na początek wystarczą trzy słowa." }, color = c.onSurfaceVariant)
+                    }
+                }
+            } else {
+                LazyColumn(Modifier.weight(1f), state = list,
+                    contentPadding = PaddingValues(bottom = 16.dp)) {
+                    groups.forEach { (name, group) ->
+                        if (group.isNotEmpty()) {
+                            item(name) { Section(name) }
+                            entryRows(group, model, byTime) { editing = it }
+                        }
+                    }
+                    if (archive.isNotEmpty()) {
+                        item("archive") {
+                            TextButton(onClick = { closed = !closed }, modifier = Modifier.padding(top = 8.dp)) {
+                                Icon(painterResource(R.drawable.ic_down), null, Modifier.size(18.dp)
+                                    .rotate(if (closed) 0f else -90f))
+                                Text((if (tasks) " Zrobione" else " Archiwum") + " (${archive.size})")
+                            }
+                        }
+                        if (closed) entryRows(archive, model, byTime) { editing = it }
+                    }
+                }
+            }
+            Button(onClick = { shared = null; editing = 0L }, shape = RoundedCornerShape(19.dp),
+                modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp).heightIn(min = 58.dp)) {
+                Symbol(R.drawable.ic_plus)
+                Spacer(Modifier.width(8.dp))
+                Text(if (tasks) "Dodaj zadanie" else "Zapisz pomysł", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            }
+        }
+    }
+    val editId = editing
+    if (editId != null && items != null) {
+        val key = model.draft(tasks)
+        val entry = if (editId == 0L) Entry(task = tasks, text = shared ?: prefs[key].orEmpty())
+            else items?.find { it.id == editId }
+        if (entry != null) {
+            val newDraft = editId == 0L && shared == null
+            key(editId, shared) {
+                Editor(entry, enabled, precise,
+                    onDraft = { if (newDraft) model.preference(key, it) },
+                    onSave = {
+                        model.save(it, if (newDraft) key else null)
+                        tasks = it.task
+                        query = null
+                        editing = null
+                        shared = null
+                    },
+                    onDelete = { model.remove(entry); editing = null },
+                    onDismiss = { editing = null; shared = null })
+            }
+        } else LaunchedEffect(editId) { editing = null }
+    }
+}
+
+@Composable
+fun Segments(names: List<String>, index: Int, select: (Int) -> Unit) {
+    val c = MaterialTheme.colorScheme
+    Row(Modifier.fillMaxWidth().background(c.surfaceVariant, RoundedCornerShape(17.dp)).padding(4.dp)) {
+        names.forEachIndexed { i, label ->
+            val selected = index == i
+            val color by animateColorAsState(if (selected) c.surface else Color.Transparent)
+            Surface(selected = selected, onClick = { select(i) }, modifier = Modifier.weight(1f),
+                shape = RoundedCornerShape(14.dp), color = color) {
+                Box(Modifier.heightIn(min = 46.dp), contentAlignment = Alignment.Center) {
+                    Text(label, color = if (selected) c.primary else c.onSurfaceVariant,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium, fontSize = 14.sp)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun Section(name: String) {
+    val hot = name == "Ważne"
+    val color = if (hot) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+    Row(Modifier.padding(start = 5.dp, top = 23.dp, bottom = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (hot) Symbol(R.drawable.ic_star, size = 15, tint = color)
+        Text(name, Modifier.padding(start = if (hot) 6.dp else 0.dp), color, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+private fun LazyListScope.entryRows(group: List<Entry>, model: LumaModel, byTime: Boolean, edit: (Long) -> Unit) {
+    items(group, key = { it.id }) { entry ->
+        EntryRow(entry, byTime, Modifier.animateItem(), { edit(entry.id) }, { model.toggle(entry) },
+            { model.save(entry.copy(important = !entry.important)) })
+    }
+}
+
+@Composable
+private fun EntryRow(e: Entry, byTime: Boolean, modifier: Modifier, edit: () -> Unit,
+                     toggle: () -> Unit, star: () -> Unit) {
+    val c = MaterialTheme.colorScheme
+    val haptic = LocalHapticFeedback.current
+    var expanded by rememberSaveable(e.id) { mutableStateOf(false) }
+    var long by remember(e.text) { mutableStateOf(false) }
+    Surface(modifier.fillMaxWidth().padding(bottom = 8.dp), shape = RoundedCornerShape(18.dp)) {
+        Column(Modifier.animateContentSize()) {
+            Row(Modifier.padding(start = 3.dp, end = 5.dp, top = 7.dp, bottom = 7.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    if (e.task || e.closed) toggle() else edit()
+                }) {
+                    when {
+                        e.closed -> Symbol(R.drawable.ic_check, "Przywróć", tint = c.primary)
+                        e.task -> Symbol(R.drawable.ic_circle, "Oznacz jako zrobione", tint = c.outline)
+                        else -> Symbol(R.drawable.ic_spark, "Edytuj pomysł", tint = c.primary)
+                    }
+                }
+                Column(Modifier.weight(1f).clickable { expanded = !expanded }.heightIn(min = 48.dp)
+                    .padding(vertical = 4.dp), verticalArrangement = Arrangement.Center) {
+                    Text(e.text, fontSize = 16.sp, fontWeight = FontWeight.Medium, lineHeight = 22.sp,
+                        color = if (e.closed) c.onSurfaceVariant else c.onSurface,
+                        maxLines = if (expanded) Int.MAX_VALUE else 2, overflow = TextOverflow.Ellipsis,
+                        onTextLayout = { if (!expanded) long = it.hasVisualOverflow })
+                    if (e.times.isNotEmpty()) {
+                        Row(Modifier.padding(top = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Symbol(R.drawable.ic_bell, size = 14, tint = c.primary)
+                            val label = if (expanded) e.times.joinToString("  •  ") { timeLabel(it) }
+                                else timeLabel(e.times.first()) + if (e.times.size > 1) "   +${e.times.size-1}" else ""
+                            Text(label, Modifier.padding(start = 5.dp), color = c.primary, fontSize = 13.sp, lineHeight = 19.sp)
+                        }
+                    }
+                }
+                if (byTime && e.important) Symbol(R.drawable.ic_star, "Ważne", 15, c.primary)
+                IconButton(onClick = { expanded = !expanded }) {
+                    Icon(painterResource(if (long || expanded) R.drawable.ic_down else R.drawable.ic_more),
+                        if (expanded) "Zwiń" else "Rozwiń", Modifier.size(19.dp).rotate(if (expanded) 180f else 0f),
+                        tint = c.onSurfaceVariant)
+                }
+            }
+            if (expanded) {
+                FlowRow(Modifier.padding(horizontal = 9.dp)) {
+                    TextButton(onClick = edit) { Text("Edytuj") }
+                    if (!e.closed) TextButton(onClick = star) { Text(if (e.important) "Zwykłe" else "Ważne") }
+                    if (!e.task && !e.closed) TextButton(onClick = toggle) { Text("Archiwizuj") }
+                }
+            }
+        }
+    }
+}
