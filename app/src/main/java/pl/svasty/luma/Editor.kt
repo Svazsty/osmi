@@ -1,8 +1,6 @@
 package pl.svasty.luma
 
 import android.Manifest
-import android.app.DatePickerDialog
-import android.app.TimePickerDialog
 import android.content.Context
 import android.content.Intent
 import androidx.core.net.toUri
@@ -15,36 +13,33 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import kotlinx.coroutines.delay
-import java.time.*
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.*
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.animation.core.tween
+import kotlinx.coroutines.launch
 import androidx.compose.animation.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-
-private fun pickDate(context: Context, add: (Long) -> Unit) {
-    val now = LocalDateTime.now().plusMinutes(15)
-    DatePickerDialog(context, { _, y, m, d ->
-        TimePickerDialog(context, { _, hour, minute ->
-            val at = LocalDateTime.of(y, m + 1, d, hour, minute)
-            add(at.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli())
-        }, now.hour, now.minute, true).show()
-    }, now.year, now.monthValue - 1, now.dayOfMonth).show()
-}
 
 @Composable
 fun Permissions(enabled: Boolean, precise: Boolean) {
@@ -82,7 +77,6 @@ fun Permissions(enabled: Boolean, precise: Boolean) {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun Editor(entry: Entry, enabled: Boolean, precise: Boolean, onDraft: (String) -> Unit,
            onSave: (Entry) -> Unit, onDelete: () -> Unit, onDismiss: () -> Unit) {
@@ -94,101 +88,153 @@ fun Editor(entry: Entry, enabled: Boolean, precise: Boolean, onDraft: (String) -
     var times by rememberSaveable { mutableStateOf(entry.times.toLongArray()) }
     var showTimes by rememberSaveable { mutableStateOf(times.isNotEmpty()) }
     var error by rememberSaveable { mutableStateOf<String?>(null) }
+    var picking by rememberSaveable { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
-    val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val reveal = remember { Animatable(0f) }
+    val focusManager = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    var drag by remember { mutableFloatStateOf(0f) }
+    var height by remember { mutableIntStateOf(1) }
+    val density = LocalDensity.current
+    val scope = rememberCoroutineScope()
+    var closing by remember { mutableStateOf(false) }
+    fun close(action: () -> Unit) {
+        if (closing) return
+        closing = true
+        scope.launch {
+            try {
+                focusManager.clearFocus()
+                keyboard?.hide()
+                reveal.animateTo(0f, tween(190))
+            } finally {
+                action()
+            }
+        }
+    }
     fun add(t: Long) {
         error = when {
             t <= System.currentTimeMillis() -> "Wybierz godzinę w przyszłości."
-            t in times -> "Ta godzina jest już na liście."
+            times.any { it / 60_000 == t / 60_000 } -> "Ta godzina jest już na liście."
             else -> null
         }
         if (error == null) times = (times + t).sortedArray()
     }
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = state,
-        containerColor = MaterialTheme.colorScheme.surface) {
-        val keyboard = LocalSoftwareKeyboardController.current
-        val focusManager = LocalFocusManager.current
-        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 14.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(if (entry.id == 0L) "Nowy wpis" else "Edytuj wpis", Modifier.weight(1f),
-                    fontWeight = FontWeight.SemiBold, fontSize = 21.sp)
-                if (entry.id != 0L) Box {
-                    IconButton(onClick = { menu = true }) { Symbol(R.drawable.ic_more, "Opcje wpisu") }
-                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                        DropdownMenuItem(text = { Text("Kopiuj") }, onClick = {
-                            menu = false
-                            ctx.getSystemService(android.content.ClipboardManager::class.java)
-                                .setPrimaryClip(android.content.ClipData.newPlainText("Luma", text))
-                        })
-                        DropdownMenuItem(text = { Text("Udostępnij") }, onClick = {
-                            menu = false
-                            ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND)
-                                .setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), null))
-                        })
-                        DropdownMenuItem(text = { Text("Usuń", color = MaterialTheme.colorScheme.error) },
-                            onClick = onDelete)
+    BackHandler { close(onDismiss) }
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+        Box(Modifier.matchParentSize().graphicsLayer { alpha = reveal.value }
+            .background(Color.Black.copy(alpha = .4f))
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null,
+                onClickLabel = "Zamknij wpis") { close(onDismiss) })
+        if (picking) {
+            ReminderPicker(onDismiss = { picking = false }, onConfirm = {
+                picking = false
+                add(it)
+            })
+        }
+        Surface(modifier = Modifier.statusBarsPadding().imePadding().widthIn(max = 680.dp)
+            .fillMaxWidth().onSizeChanged { height = it.height }
+            .graphicsLayer { translationY = size.height * (1f - reveal.value) + drag }
+            .semantics { paneTitle = if (entry.id == 0L) "Nowy wpis" else "Edytuj wpis" },
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+            color = MaterialTheme.colorScheme.surface) {
+            Column(Modifier.navigationBarsPadding().padding(horizontal = 20.dp).padding(bottom = 14.dp)) {
+                Box(Modifier.fillMaxWidth().height(36.dp).draggable(
+                    state = rememberDraggableState { drag = (drag + it).coerceAtLeast(0f) },
+                    orientation = Orientation.Vertical,
+                    onDragStopped = { speed ->
+                        if (drag > height * .28f || speed > 900 * density.density) close(onDismiss)
+                        else androidx.compose.animation.core.animate(drag, 0f) { value, _ -> drag = value }
+                    }), contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(34.dp, 4.dp).background(MaterialTheme.colorScheme.outlineVariant,
+                        RoundedCornerShape(2.dp)))
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(if (entry.id == 0L) "Nowy wpis" else "Edytuj wpis", Modifier.weight(1f),
+                        fontWeight = FontWeight.SemiBold, fontSize = 21.sp)
+                    if (entry.id != 0L) Box {
+                        IconButton(onClick = { menu = true }) { Symbol(R.drawable.ic_more, "Opcje wpisu") }
+                        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                            DropdownMenuItem(text = { Text("Kopiuj") }, onClick = {
+                                menu = false
+                                ctx.getSystemService(android.content.ClipboardManager::class.java)
+                                    .setPrimaryClip(android.content.ClipData.newPlainText("Luma", text))
+                            })
+                            DropdownMenuItem(text = { Text("Udostępnij") }, onClick = {
+                                menu = false
+                                ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND)
+                                    .setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), null))
+                            })
+                            DropdownMenuItem(text = { Text("Usuń", color = MaterialTheme.colorScheme.error) },
+                                onClick = { menu = false; close(onDelete) })
+                        }
+                    }
+                    IconButton(onClick = { close(onDismiss) }) { Symbol(R.drawable.ic_close, "Zamknij") }
+                }
+                Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+                    OutlinedTextField(text, { text = it; onDraft(it) },
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp).focusRequester(focus),
+                        placeholder = { Text(if (task) "Co chcesz zrobić?" else "Zapisz myśl…") },
+                        shape = RoundedCornerShape(18.dp), minLines = 2, maxLines = 6)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        AssistChip(onClick = { task = !task }, label = { Text(if (task) "Zadanie" else "Pomysł") },
+                            leadingIcon = { Symbol(if (task) R.drawable.ic_circle else R.drawable.ic_spark, size = 16) })
+                        FilterChip(important, { important = !important }, label = { Text("Ważne") },
+                            leadingIcon = { Symbol(R.drawable.ic_star, size = 15) })
+                        if (!entry.closed) FilterChip(showTimes, {
+                            showTimes = !showTimes
+                            focusManager.clearFocus()
+                            keyboard?.hide()
+                        }, label = { Text(if (times.isEmpty()) "Kiedy?" else times.size.toString()) },
+                            leadingIcon = { Symbol(R.drawable.ic_bell, "Przypomnienia", 17) })
+                    }
+                    AnimatedVisibility(showTimes) {
+                        Column {
+                            Section("Przypomnienia")
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                times.forEach { t ->
+                                    InputChip(selected = true, onClick = { times = times.filterNot { it == t }.toLongArray(); error = null },
+                                        label = { Text(timeLabel(t)) },
+                                        trailingIcon = { Symbol(R.drawable.ic_close, "Usuń termin", 16) })
+                                }
+                            }
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                listOf(15 to "Za 15 min", 60 to "Za godzinę").forEach { (minutes, label) ->
+                                    AssistChip(onClick = { add(System.currentTimeMillis() + minutes * 60_000L) },
+                                        label = { Text(label) })
+                                }
+                                AssistChip(onClick = { picking = true }, label = { Text("Data i godzina") },
+                                    leadingIcon = { Symbol(R.drawable.ic_plus, size = 16) })
+                            }
+                            error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                            if (!enabled || !precise) Permissions(enabled, precise)
+                        }
                     }
                 }
-                IconButton(onClick = onDismiss) { Symbol(R.drawable.ic_close, "Zamknij") }
-            }
-            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
-                OutlinedTextField(text, { text = it; onDraft(it) },
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp).focusRequester(focus),
-                    placeholder = { Text(if (task) "Co chcesz zrobić?" else "Zapisz myśl…") },
-                    shape = RoundedCornerShape(18.dp), minLines = 2, maxLines = 6)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                    AssistChip(onClick = { task = !task }, label = { Text(if (task) "Zadanie" else "Pomysł") },
-                        leadingIcon = { Symbol(if (task) R.drawable.ic_circle else R.drawable.ic_spark, size = 16) })
-                    FilterChip(important, { important = !important }, label = { Text("Ważne") },
-                        leadingIcon = { Symbol(R.drawable.ic_star, size = 15) })
-                    if (!entry.closed) FilterChip(showTimes, {
-                        showTimes = !showTimes
-                        focusManager.clearFocus()
-                        keyboard?.hide()
-                    }, label = { Text(if (times.isEmpty()) "Kiedy?" else times.size.toString()) },
-                        leadingIcon = { Symbol(R.drawable.ic_bell, "Przypomnienia", 17) })
-                }
-                AnimatedVisibility(showTimes) {
-                    Column {
-                        Section("Przypomnienia")
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            times.forEach { t ->
-                                InputChip(selected = true, onClick = { times = times.filterNot { it == t }.toLongArray() },
-                                    label = { Text(timeLabel(t)) },
-                                    trailingIcon = { Symbol(R.drawable.ic_close, "Usuń termin", 16) })
-                            }
-                        }
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            listOf(15 to "Za 15 min", 60 to "Za godzinę").forEach { (minutes, label) ->
-                                AssistChip(onClick = { add(System.currentTimeMillis() + minutes * 60_000L) },
-                                    label = { Text(label) })
-                            }
-                            AssistChip(onClick = { pickDate(ctx, ::add) }, label = { Text("Data i godzina") },
-                                leadingIcon = { Symbol(R.drawable.ic_plus, size = 16) })
-                        }
-                        error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                        if (!enabled || !precise) Permissions(enabled, precise)
+                Button(onClick = {
+                    val now = System.currentTimeMillis()
+                    if (times.any { it <= now }) {
+                        times = times.filter { it > now }.toLongArray()
+                        error = "Pominięto minione godziny. Sprawdź terminy i zapisz ponownie."
+                        showTimes = true
+                    } else {
+                        val updated = entry.copy(task = task, text = text, important = important, times = times.toList())
+                        close { onSave(updated) }
                     }
+                }, enabled = text.isNotBlank(), shape = RoundedCornerShape(17.dp),
+                    modifier = Modifier.fillMaxWidth().padding(top = 10.dp).heightIn(min = 53.dp)) {
+                    Text("Zapisz", fontSize = 16.sp)
                 }
-            }
-            Button(onClick = {
-                val now = System.currentTimeMillis()
-                if (times.any { it <= now }) {
-                    times = times.filter { it > now }.toLongArray()
-                    error = "Pominięto minione godziny. Sprawdź terminy i zapisz ponownie."
-                    showTimes = true
-                } else onSave(entry.copy(task = task, text = text, important = important, times = times.toList()))
-            }, enabled = text.isNotBlank(), shape = RoundedCornerShape(17.dp),
-                modifier = Modifier.fillMaxWidth().padding(top = 10.dp).heightIn(min = 53.dp)) {
-                Text("Zapisz", fontSize = 16.sp)
             }
         }
         LaunchedEffect(Unit) {
-            if (entry.id == 0L && !showTimes) {
-                delay(120)
+            val typing = entry.id == 0L && !showTimes
+            if (typing) {
                 focus.requestFocus()
                 keyboard?.show()
             }
+            // Maintain momentum until the IME takes over the upward movement.
+            reveal.animateTo(1f, if (typing) tween(365, easing = CubicBezierEasing(.22f, .3f, .65f, .84f))
+                else tween(235))
         }
     }
 }

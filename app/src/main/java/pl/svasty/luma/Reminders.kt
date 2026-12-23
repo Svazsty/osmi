@@ -82,7 +82,7 @@ class Reminders(private val app: LumaApp, private val dao: Entries) {
             val future = entry.future(now)
             if (future.times != entry.times && enabled()) {
                 try {
-                    notifyEntry(future)
+                    notifyEntry(future, entry.times.last { it <= now })
                     dao.update(future)
                 } catch (_: SecurityException) {
                     // A permission change raced delivery. Retry when the app resumes.
@@ -103,25 +103,31 @@ class Reminders(private val app: LumaApp, private val dao: Entries) {
     }
 
     @SuppressLint("MissingPermission")
-    private fun notifyEntry(entry: Entry) {
+    private fun notifyEntry(entry: Entry, scheduled: Long) {
         val open = Intent(app, MainActivity::class.java)
             .setData("luma://entry/${entry.id}".toUri())
             .putExtra("open", entry.id)
-        val title = entry.text.lineSequence().first().take(80)
+        val firstLine = entry.text.lineSequence().first()
+        val title = firstLine.take(80)
         val detail = entry.times.firstOrNull()?.let { "Następne przypomnienie · " + timeLabel(it) }
+            ?: "Przypomnienie · " + timeLabel(scheduled)
         val notification = NotificationCompat.Builder(app, CHANNEL)
             .setSmallIcon(R.drawable.notification)
             .setColor(app.getColor(R.color.evergreen))
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setContentTitle(title)
-            .setContentText(detail ?: if (entry.task) "Zadanie" else "Pomysł")
+            .setContentText(detail)
             .setContentIntent(PendingIntent.getActivity(app, 0, open, FLAGS))
             .setAutoCancel(true)
             .addAction(0, if (entry.task) "Zrobione" else "Archiwizuj", broadcast(DONE, entry.id))
             .addAction(0, "Za 15 min", broadcast(SNOOZE, entry.id))
         if (entry.text.length > title.length) {
-            notification.setStyle(NotificationCompat.BigTextStyle().bigText(entry.text.take(3000)))
+            notification.setStyle(NotificationCompat.BigTextStyle()
+                .setBigContentTitle(if (firstLine.length > 80) "Przypomnienie" else firstLine)
+                .bigText(if (firstLine.length > 80) entry.text.take(3000)
+                    else entry.text.drop(firstLine.length).trimStart().take(3000))
+                .setSummaryText(detail))
         }
         manager.notify(entry.id.toString(), 1, notification.build())
     }

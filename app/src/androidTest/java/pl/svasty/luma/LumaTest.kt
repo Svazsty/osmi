@@ -57,6 +57,7 @@ class LumaTest {
         try {
             scheduler.mutate {}
             val first = awaitNotification()
+            assertTrue(first.extras.getCharSequence("android.text").toString().contains("Następne przypomnienie"))
             assertEquals("Za 15 min", first.actions[1].title.toString())
             first.actions[1].actionIntent.send()
             withTimeout(5000) {

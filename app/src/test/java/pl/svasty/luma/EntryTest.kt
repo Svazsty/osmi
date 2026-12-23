@@ -2,8 +2,20 @@ package pl.svasty.luma
 
 import org.junit.Assert.*
 import org.junit.Test
+import java.time.*
 
 class EntryTest {
+    @Test fun validatesLocalReminderTime() {
+        val zone = ZoneId.of("Europe/Warsaw")
+        val spring = LocalDate.of(2026, 3, 29)
+        assertNull(reminderInstant(spring, "02", "30", zone))
+        assertNull(reminderInstant(spring, "24", "00", zone))
+        assertNull(reminderInstant(spring, "10", "60", zone))
+        assertNull(reminderInstant(spring, "", "00", zone))
+        assertEquals(Instant.parse("2026-03-29T01:15:00Z").toEpochMilli(),
+            reminderInstant(spring, "03", "15", zone))
+    }
+
     @Test fun normalizesUpcomingAlarms() {
         val item = Entry(text = "  Zapisać  ", times = listOf(7, 3, 5, 5, 1)).future(3)
         assertEquals("Zapisać", item.text)

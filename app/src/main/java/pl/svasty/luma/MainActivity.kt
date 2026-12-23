@@ -9,6 +9,14 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.foundation.lazy.*
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.*
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.animation.core.*
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -21,7 +29,6 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import androidx.compose.animation.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -123,9 +130,7 @@ private fun Home(model: LumaModel, theme: Theme, byTime: Boolean, requests: Chan
     var settings by rememberSaveable { mutableStateOf(false) }
     var editing by rememberSaveable { mutableStateOf<Long?>(null) }
     var shared by rememberSaveable { mutableStateOf<String?>(null) }
-    var closed by rememberSaveable(tasks) { mutableStateOf(false) }
     val host = remember { SnackbarHostState() }
-    val list = rememberLazyListState()
     val prefs by model.prefs.collectAsStateWithLifecycle()
     val enabled = remember(revision) { model.reminders.enabled() }
     val precise = remember(revision) { model.reminders.precise() }
@@ -159,24 +164,13 @@ private fun Home(model: LumaModel, theme: Theme, byTime: Boolean, requests: Chan
         return
     }
 
-    val visible = remember(items, tasks, query, byTime) {
-        sortedEntries(items.orEmpty().filter {
-            it.task == tasks && it.text.contains(query.orEmpty().trim(), ignoreCase = true)
-        }, byTime)
-    }
-    val active = visible.filterNot { it.closed }
-    val archive = visible.filter { it.closed }
-    val groups = when {
-        byTime -> listOf("Najbliższe" to active.filter { it.times.isNotEmpty() },
-            "Bez przypomnienia" to active.filter { it.times.isEmpty() })
-        else -> listOf("Ważne" to active.filter { it.important },
-            "Pozostałe" to active.filterNot { it.important })
-    }
-    val c = MaterialTheme.colorScheme
     val hasTimers = items.orEmpty().any { it.times.isNotEmpty() }
-    LaunchedEffect(tasks, query, byTime) { list.scrollToItem(0) }
     Scaffold(snackbarHost = { SnackbarHost(host, Modifier.padding(bottom = 78.dp)) },
-        modifier = Modifier.imePadding()) { padding ->
+        modifier = when {
+            editing != null -> Modifier.semantics { hideFromAccessibility() }
+            query != null -> Modifier.imePadding()
+            else -> Modifier
+        }) { padding ->
         Column(Modifier.padding(padding).widthIn(max = 680.dp).fillMaxSize()
             .padding(horizontal = 18.dp)) {
             Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 16.dp),
@@ -205,48 +199,26 @@ private fun Home(model: LumaModel, theme: Theme, byTime: Boolean, requests: Chan
                     Text(if (enabled) "  Przypomnienia mogą się opóźniać" else "  Powiadomienia wyłączone")
                 }
             }
-            if (items != null && visible.isEmpty()) {
-                Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Box(Modifier.size(76.dp).background(c.primaryContainer, RoundedCornerShape(26.dp)),
-                            contentAlignment = Alignment.Center) {
-                            Symbol(if (query != null) R.drawable.ic_search else if (tasks)
-                                R.drawable.ic_check else R.drawable.ic_spark, size = 36, tint = c.primary)
-                        }
-                        Spacer(Modifier.height(20.dp))
-                        Text(when { query != null -> "Brak wyników"; tasks -> "Co dziś do zrobienia?"
-                            else -> "Co Ci chodzi po głowie?" }, fontWeight = FontWeight.SemiBold, fontSize = 20.sp)
-                        Spacer(Modifier.height(5.dp))
-                        Text(when { query != null -> "Spróbuj innego hasła."; tasks -> "Dodaj pierwsze zadanie."
-                            else -> "Na początek wystarczą trzy słowa." }, color = c.onSurfaceVariant)
-                    }
-                }
-            } else {
-                LazyColumn(Modifier.weight(1f), state = list,
-                    contentPadding = PaddingValues(bottom = 16.dp)) {
-                    groups.forEach { (name, group) ->
-                        if (group.isNotEmpty()) {
-                            item(name) { Section(name) }
-                            entryRows(group, model, byTime) { editing = it }
-                        }
-                    }
-                    if (archive.isNotEmpty()) {
-                        item("archive") {
-                            TextButton(onClick = { closed = !closed }, modifier = Modifier.padding(top = 8.dp)) {
-                                Icon(painterResource(R.drawable.ic_down), null, Modifier.size(18.dp)
-                                    .rotate(if (closed) 0f else -90f))
-                                Text((if (tasks) " Zrobione" else " Archiwum") + " (${archive.size})")
-                            }
-                        }
-                        if (closed) entryRows(archive, model, byTime) { editing = it }
-                    }
-                }
+            AnimatedContent(tasks, modifier = Modifier.weight(1f).fillMaxWidth().clipToBounds(),
+                transitionSpec = {
+                    val sign = if (targetState) -1 else 1
+                    (slideInHorizontally(tween(235)) { sign * it / 6 } + fadeIn(tween(165, 45)))
+                        .togetherWith(slideOutHorizontally(tween(190)) { -sign * it / 6 } + fadeOut(tween(125)))
+                }, label = "List switch") { showTasks ->
+                EntriesPane(items, showTasks, query, byTime, model) { editing = it }
             }
-            Button(onClick = { shared = null; editing = 0L }, shape = RoundedCornerShape(19.dp),
-                modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp).heightIn(min = 58.dp)) {
+            val addInteraction = remember { MutableInteractionSource() }
+            val pressed by addInteraction.collectIsPressedAsState()
+            val addScale by animateFloatAsState(if (pressed) .97f else 1f, tween(120))
+            Button(onClick = { shared = null; editing = 0L }, shape = RoundedCornerShape(18.dp),
+                interactionSource = addInteraction, modifier = Modifier.fillMaxWidth()
+                    .padding(vertical = 12.dp).heightIn(min = 58.dp)
+                    .graphicsLayer { scaleX = addScale; scaleY = addScale }) {
                 Symbol(R.drawable.ic_plus)
                 Spacer(Modifier.width(8.dp))
-                Text(if (tasks) "Dodaj zadanie" else "Zapisz pomysł", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                Crossfade(tasks, animationSpec = tween(160), label = "Add label") { task ->
+                    Text(if (task) "Dodaj zadanie" else "Zapisz pomysł", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                }
             }
         }
     }
@@ -275,17 +247,106 @@ private fun Home(model: LumaModel, theme: Theme, byTime: Boolean, requests: Chan
 }
 
 @Composable
+private fun EntriesPane(items: List<Entry>?, tasks: Boolean, query: String?, byTime: Boolean,
+                        model: LumaModel, edit: (Long) -> Unit) {
+    var closed by rememberSaveable { mutableStateOf(false) }
+    val list = rememberLazyListState()
+    val c = MaterialTheme.colorScheme
+    LaunchedEffect(query, byTime) { list.scrollToItem(0) }
+    val visible = remember(items, tasks, query, byTime) {
+        sortedEntries(items.orEmpty().filter {
+            it.task == tasks && it.text.contains(query.orEmpty().trim(), ignoreCase = true)
+        }, byTime)
+    }
+    val active = visible.filterNot { it.closed }
+    val archive = visible.filter { it.closed }
+    val groups = when {
+        byTime -> listOf("Najbliższe" to active.filter { it.times.isNotEmpty() },
+            "Bez przypomnienia" to active.filter { it.times.isEmpty() })
+        else -> listOf("Ważne" to active.filter { it.important },
+            "Pozostałe" to active.filterNot { it.important })
+    }
+    if (items != null && visible.isEmpty()) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(Modifier.size(76.dp).background(c.primaryContainer, RoundedCornerShape(26.dp)),
+                    contentAlignment = Alignment.Center) {
+                    Symbol(if (query != null) R.drawable.ic_search else if (tasks)
+                        R.drawable.ic_check else R.drawable.ic_spark, size = 36, tint = c.primary)
+                }
+                Spacer(Modifier.height(20.dp))
+                Text(when { query != null -> "Brak wyników"; tasks -> "Co dziś do zrobienia?"
+                    else -> "Co Ci chodzi po głowie?" }, fontWeight = FontWeight.SemiBold, fontSize = 20.sp)
+                Spacer(Modifier.height(5.dp))
+                Text(when { query != null -> "Spróbuj innego hasła."; tasks -> "Dodaj pierwsze zadanie."
+                    else -> "Na początek wystarczą trzy słowa." }, color = c.onSurfaceVariant)
+            }
+        }
+    } else {
+        LazyColumn(Modifier.fillMaxSize(), state = list,
+            contentPadding = PaddingValues(bottom = 16.dp)) {
+            groups.forEach { (name, group) ->
+                if (group.isNotEmpty()) {
+                    item(name) { Section(name) }
+                    entryRows(group, model, byTime) { edit(it) }
+                }
+            }
+            if (archive.isNotEmpty()) {
+                item("archive") {
+                    ArchiveButton(tasks, archive.size, closed) { closed = !closed }
+                }
+                if (closed) entryRows(archive, model, byTime) { edit(it) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ArchiveButton(tasks: Boolean, count: Int, open: Boolean, toggle: () -> Unit) {
+    val c = MaterialTheme.colorScheme
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(if (pressed) .97f else 1f, tween(125))
+    val angle by animateFloatAsState(if (open) 0f else -90f, tween(230))
+    val color by animateColorAsState(if (open) c.surfaceVariant else Color.Transparent, tween(190))
+    Row(Modifier.fillMaxWidth().padding(top = 6.dp)
+        .graphicsLayer { scaleX = scale; scaleY = scale }
+        .background(color, RoundedCornerShape(15.dp))
+        .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = toggle)
+        .semantics { stateDescription = if (open) "Rozwinięte" else "Zwinięte" }
+        .heightIn(min = 48.dp).padding(horizontal = 13.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+        Icon(painterResource(R.drawable.ic_down), null, Modifier.size(18.dp).rotate(angle), tint = c.primary)
+        Text(if (tasks) "Zrobione" else "Archiwum", fontSize = 14.sp, color = c.primary,
+            fontWeight = FontWeight.SemiBold)
+        Text(count.toString(), color = c.onSurfaceVariant, fontSize = 13.sp)
+    }
+    Spacer(Modifier.height(8.dp))
+}
+
+@Composable
 fun Segments(names: List<String>, index: Int, select: (Int) -> Unit) {
     val c = MaterialTheme.colorScheme
-    Row(Modifier.fillMaxWidth().background(c.surfaceVariant, RoundedCornerShape(17.dp)).padding(4.dp)) {
-        names.forEachIndexed { i, label ->
-            val selected = index == i
-            val color by animateColorAsState(if (selected) c.surface else Color.Transparent)
-            Surface(selected = selected, onClick = { select(i) }, modifier = Modifier.weight(1f),
-                shape = RoundedCornerShape(14.dp), color = color) {
-                Box(Modifier.heightIn(min = 46.dp), contentAlignment = Alignment.Center) {
-                    Text(label, color = if (selected) c.primary else c.onSurfaceVariant,
-                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium, fontSize = 14.sp)
+    val position by animateFloatAsState(index.toFloat(), spring(dampingRatio = 1f, stiffness = 520f))
+    Box(Modifier.fillMaxWidth().background(c.surfaceVariant, RoundedCornerShape(18.dp)).padding(4.dp)) {
+        Box(Modifier.matchParentSize()) {
+            Box(Modifier.fillMaxHeight().fillMaxWidth(1f / names.size)
+                .graphicsLayer { translationX = size.width * position }
+                .background(c.surface, RoundedCornerShape(14.dp)))
+        }
+        Row(Modifier.selectableGroup().fillMaxWidth()) {
+            names.forEachIndexed { i, label ->
+                val selected = index == i
+                val color by animateColorAsState(if (selected) c.primary else c.onSurfaceVariant, tween(190))
+                val interaction = remember { MutableInteractionSource() }
+                val pressed by interaction.collectIsPressedAsState()
+                val scale by animateFloatAsState(if (pressed) .94f else 1f, tween(110))
+                Box(Modifier.weight(1f).heightIn(min = 48.dp).selectable(selected, interaction, null,
+                    role = Role.Tab, onClick = { if (!selected) select(i) }),
+                    contentAlignment = Alignment.Center) {
+                    Text(label, Modifier.graphicsLayer { scaleX = scale; scaleY = scale },
+                        color = color, fontWeight = FontWeight.SemiBold, fontSize = 14.sp,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                 }
             }
         }
@@ -296,7 +357,7 @@ fun Segments(names: List<String>, index: Int, select: (Int) -> Unit) {
 fun Section(name: String) {
     val hot = name == "Ważne"
     val color = if (hot) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-    Row(Modifier.padding(start = 5.dp, top = 23.dp, bottom = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.padding(start = 5.dp, top = 18.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         if (hot) Symbol(R.drawable.ic_star, size = 15, tint = color)
         Text(name, Modifier.padding(start = if (hot) 6.dp else 0.dp), color, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
     }
@@ -304,7 +365,7 @@ fun Section(name: String) {
 
 private fun LazyListScope.entryRows(group: List<Entry>, model: LumaModel, byTime: Boolean, edit: (Long) -> Unit) {
     items(group, key = { it.id }) { entry ->
-        EntryRow(entry, byTime, Modifier.animateItem(), { edit(entry.id) }, { model.toggle(entry) },
+        EntryRow(entry, byTime, Modifier.animateItem(fadeInSpec = tween(210), fadeOutSpec = tween(155)), { edit(entry.id) }, { model.toggle(entry) },
             { model.save(entry.copy(important = !entry.important)) })
     }
 }
@@ -316,12 +377,13 @@ private fun EntryRow(e: Entry, byTime: Boolean, modifier: Modifier, edit: () -> 
     val haptic = LocalHapticFeedback.current
     var expanded by rememberSaveable(e.id) { mutableStateOf(false) }
     var long by remember(e.text) { mutableStateOf(false) }
+    val rotation by animateFloatAsState(if (expanded) 180f else 0f, tween(210))
     Surface(modifier.fillMaxWidth().padding(bottom = 8.dp), shape = RoundedCornerShape(18.dp)) {
-        Column(Modifier.animateContentSize()) {
+        Column(Modifier.animateContentSize(tween(220))) {
             Row(Modifier.padding(start = 3.dp, end = 5.dp, top = 7.dp, bottom = 7.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    haptic.performHapticFeedback(HapticFeedbackType.ToggleOn)
                     if (e.task || e.closed) toggle() else edit()
                 }) {
                     when {
@@ -348,7 +410,7 @@ private fun EntryRow(e: Entry, byTime: Boolean, modifier: Modifier, edit: () -> 
                 if (byTime && e.important) Symbol(R.drawable.ic_star, "Ważne", 15, c.primary)
                 IconButton(onClick = { expanded = !expanded }) {
                     Icon(painterResource(if (long || expanded) R.drawable.ic_down else R.drawable.ic_more),
-                        if (expanded) "Zwiń" else "Rozwiń", Modifier.size(19.dp).rotate(if (expanded) 180f else 0f),
+                        if (expanded) "Zwiń" else "Rozwiń", Modifier.size(19.dp).rotate(rotation),
                         tint = c.onSurfaceVariant)
                 }
             }

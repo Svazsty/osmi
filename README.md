@@ -30,8 +30,10 @@ The optimized, debug-signed preview is written to `app/build/outputs/apk/preview
 
 For device tests, use a dedicated emulator. Enable notifications and exact alarms for Luma to include the reminder test, then run `./gradlew connectedDebugAndroidTest`. Without exact alarm access, alerts may arrive late. Future times are stored as instants and shown in local time.
 
-### Credits
+---
 
-**Built by Beta · Created by Svasty**
+### AI-Assisted Software Development
 
-A vibe-coded project with OpenAI Codex. Svasty leads the product concept, design decisions, development priorities and release approvals.
+**Svazsty** conceived Luma, defined the core features and visual direction, chose the name, and tested the first beta on a phone. He directs development and decides which changes to approve.
+
+**OpenAI Codex** researched Android design patterns, proposed interface options, wrote the Kotlin implementation and documentation, and ran automated tests and emulator checks.
