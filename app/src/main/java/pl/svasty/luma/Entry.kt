@@ -61,6 +61,6 @@ interface Entries {
 
 @Database(entities = [Entry::class], version = 1)
 @TypeConverters(TimesConverter::class)
-abstract class LumaDb : RoomDatabase() {
+abstract class OsmiDb : RoomDatabase() {
     abstract fun entries(): Entries
 }

@@ -12,5 +12,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "Luma"
+rootProject.name = "Osmi"
 include(":app")

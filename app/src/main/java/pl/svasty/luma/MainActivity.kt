@@ -39,13 +39,15 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 class MainActivity : ComponentActivity() {
-    private val model by viewModels<LumaModel>()
+    private val model by viewModels<OsmiModel>()
     private val requests = Channel<Intent>(Channel.UNLIMITED)
     private var revision by mutableIntStateOf(0)
 
@@ -120,7 +122,32 @@ fun Mark(size: Int) {
 }
 
 @Composable
-private fun Home(model: LumaModel, theme: Theme, byTime: Boolean, requests: Channel<Intent>, revision: Int) {
+fun NoticeHost(host: SnackbarHostState, modifier: Modifier = Modifier) {
+    SnackbarHost(host, modifier.widthIn(max = 680.dp).padding(horizontal = 18.dp)) { data ->
+        val c = MaterialTheme.colorScheme
+        val enter = remember(data) { Animatable(0f) }
+        LaunchedEffect(data) { enter.animateTo(1f, tween(200)) }
+        Surface(Modifier.fillMaxWidth().graphicsLayer { translationY = 10.dp.toPx() * (1f - enter.value) },
+            shape = RoundedCornerShape(18.dp), color = c.surface,
+            border = BorderStroke(1.dp, c.outlineVariant), shadowElevation = 3.dp) {
+            Row(Modifier.heightIn(min = 56.dp).padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                val label = data.visuals.actionLabel
+                if (label != null) Symbol(R.drawable.ic_undo, size = 19, tint = c.primary)
+                Text(data.visuals.message, Modifier.weight(1f), fontSize = 14.sp,
+                    lineHeight = 20.sp, fontWeight = FontWeight.Medium)
+                if (label != null) {
+                    TextButton(onClick = data::performAction) {
+                        Text(label, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Home(model: OsmiModel, theme: Theme, byTime: Boolean, requests: Channel<Intent>, revision: Int) {
     val items by model.entries.collectAsStateWithLifecycle()
     var tasks by rememberSaveable { mutableStateOf(true) }
     var query by rememberSaveable { mutableStateOf<String?>(null) }
@@ -162,7 +189,7 @@ private fun Home(model: LumaModel, theme: Theme, byTime: Boolean, requests: Chan
     }
 
     val hasTimers = items.orEmpty().any { it.times.isNotEmpty() }
-    Scaffold(snackbarHost = { SnackbarHost(host, Modifier.padding(bottom = 78.dp)) },
+    Scaffold(snackbarHost = { NoticeHost(host, Modifier.padding(bottom = 82.dp)) },
         modifier = when {
             editing != null -> Modifier.semantics { hideFromAccessibility() }
             query != null -> Modifier.imePadding()
@@ -174,7 +201,7 @@ private fun Home(model: LumaModel, theme: Theme, byTime: Boolean, requests: Chan
                 verticalAlignment = Alignment.CenterVertically) {
                 if (query == null) {
                     Mark(36)
-                    Text("Luma", Modifier.padding(start = 9.dp).weight(1f), fontSize = 31.sp,
+                    Text(stringResource(R.string.app_name), Modifier.padding(start = 9.dp).weight(1f), fontSize = 31.sp,
                         fontWeight = FontWeight.Bold, letterSpacing = (-1.2).sp)
                     IconButton(onClick = { query = "" }) { Symbol(R.drawable.ic_search, "Szukaj") }
                     IconButton(onClick = { settings = true }) { Symbol(R.drawable.ic_settings, "Ustawienia") }
@@ -245,7 +272,7 @@ private fun Home(model: LumaModel, theme: Theme, byTime: Boolean, requests: Chan
 
 @Composable
 private fun EntriesPane(items: List<Entry>?, tasks: Boolean, query: String?, byTime: Boolean,
-                        model: LumaModel, edit: (Long) -> Unit) {
+                        model: OsmiModel, edit: (Long) -> Unit) {
     var closed by rememberSaveable { mutableStateOf(false) }
     val list = rememberLazyListState()
     val c = MaterialTheme.colorScheme
@@ -305,15 +332,19 @@ private fun ArchiveButton(tasks: Boolean, count: Int, open: Boolean, toggle: () 
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(if (pressed) .97f else 1f, tween(125))
     val angle by animateFloatAsState(if (open) 0f else -90f, tween(230))
-    val color by animateColorAsState(if (open) c.surfaceVariant else Color.Transparent, tween(190))
-    Row(Modifier.fillMaxWidth().padding(top = 6.dp)
+    val color by animateColorAsState(when {
+        pressed -> c.primaryContainer
+        open -> c.primaryContainer.copy(alpha = .64f)
+        else -> Color.Transparent
+    }, tween(160))
+    Row(Modifier.padding(top = 6.dp)
         .graphicsLayer { scaleX = scale; scaleY = scale }
-        .background(color, RoundedCornerShape(15.dp))
         .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = toggle)
         .semantics { stateDescription = if (open) "Rozwinięte" else "Zwinięte" }
-        .heightIn(min = 48.dp).padding(horizontal = 13.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-        Icon(painterResource(R.drawable.ic_down), null, Modifier.size(18.dp).rotate(angle), tint = c.primary)
+        .padding(vertical = 5.dp).background(color, RoundedCornerShape(13.dp))
+        .heightIn(min = 38.dp).padding(start = 8.dp, end = 12.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Icon(painterResource(R.drawable.ic_down), null, Modifier.size(16.dp).rotate(angle), tint = c.primary)
         Text(if (tasks) "Zrobione" else "Archiwum", fontSize = 14.sp, color = c.primary,
             fontWeight = FontWeight.SemiBold)
         Text(count.toString(), color = c.onSurfaceVariant, fontSize = 13.sp)
@@ -360,7 +391,7 @@ fun Section(name: String) {
     }
 }
 
-private fun LazyListScope.entryRows(group: List<Entry>, model: LumaModel, byTime: Boolean, edit: (Long) -> Unit) {
+private fun LazyListScope.entryRows(group: List<Entry>, model: OsmiModel, byTime: Boolean, edit: (Long) -> Unit) {
     items(group, key = { it.id }) { entry ->
         EntryRow(entry, byTime, Modifier.animateItem(fadeInSpec = tween(210), fadeOutSpec = tween(155)), { edit(entry.id) }, { model.toggle(entry) },
             { model.save(entry.copy(important = !entry.important)) })
@@ -375,7 +406,15 @@ private fun EntryRow(e: Entry, byTime: Boolean, modifier: Modifier, edit: () -> 
     var expanded by rememberSaveable(e.id) { mutableStateOf(false) }
     var long by remember(e.text) { mutableStateOf(false) }
     val rotation by animateFloatAsState(if (expanded) 180f else 0f, tween(210))
-    Surface(modifier.fillMaxWidth().padding(bottom = 8.dp), shape = RoundedCornerShape(18.dp)) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val pressure by animateFloatAsState(if (pressed) 1f else 0f, tween(if (pressed) 90 else 165))
+    val expand = Modifier.clickable(interactionSource = interaction, indication = null, role = Role.Button,
+        onClickLabel = if (expanded) "Zwiń" else "Rozwiń") { expanded = !expanded }
+    Surface(modifier.fillMaxWidth().padding(bottom = 8.dp).graphicsLayer {
+        scaleX = 1f - .018f * pressure
+        scaleY = scaleX
+    }, color = lerp(c.surface, c.primary, .07f * pressure), shape = RoundedCornerShape(18.dp)) {
         Column(Modifier.animateContentSize(tween(220))) {
             Row(Modifier.padding(start = 3.dp, end = 5.dp, top = 7.dp, bottom = 7.dp),
                 verticalAlignment = Alignment.Top) {
@@ -389,7 +428,7 @@ private fun EntryRow(e: Entry, byTime: Boolean, modifier: Modifier, edit: () -> 
                         else -> Symbol(R.drawable.ic_spark, "Edytuj pomysł", tint = c.primary)
                     }
                 }
-                Column(Modifier.weight(1f).clickable { expanded = !expanded }.heightIn(min = 48.dp)
+                Column(Modifier.weight(1f).then(expand).heightIn(min = 48.dp)
                     .padding(vertical = 4.dp), verticalArrangement = Arrangement.Center) {
                     Text(e.text, fontSize = 16.sp, fontWeight = FontWeight.Medium, lineHeight = 22.sp,
                         color = if (e.closed) c.onSurfaceVariant else c.onSurface,
@@ -407,7 +446,7 @@ private fun EntryRow(e: Entry, byTime: Boolean, modifier: Modifier, edit: () -> 
                 if (byTime && e.important) Box(Modifier.height(48.dp), contentAlignment = Alignment.Center) {
                     Symbol(R.drawable.ic_star, "Ważne", 15, c.primary)
                 }
-                IconButton(onClick = { expanded = !expanded }) {
+                Box(Modifier.size(48.dp).then(expand), contentAlignment = Alignment.Center) {
                     Icon(painterResource(if (long || expanded) R.drawable.ic_down else R.drawable.ic_more),
                         if (expanded) "Zwiń" else "Rozwiń", Modifier.size(19.dp).rotate(rotation),
                         tint = c.onSurfaceVariant)

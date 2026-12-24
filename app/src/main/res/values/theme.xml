@@ -1,7 +1,7 @@
 <resources>
     <color name="evergreen">#12654F</color>
     <color name="cream">#F6EBDD</color>
-    <style name="Theme.Luma" parent="android:style/Theme.Material.Light.NoActionBar">
+    <style name="Theme.Osmi" parent="android:style/Theme.Material.Light.NoActionBar">
         <item name="android:fontFamily">sans</item>
         <item name="android:colorAccent">@color/evergreen</item>
         <item name="android:windowBackground">@color/cream</item>

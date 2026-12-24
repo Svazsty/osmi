@@ -12,6 +12,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.core.Animatable
@@ -154,18 +155,28 @@ fun Editor(entry: Entry, enabled: Boolean, precise: Boolean, onDraft: (String) -
                         fontWeight = FontWeight.SemiBold, fontSize = 21.sp)
                     if (entry.id != 0L) Box {
                         IconButton(onClick = { menu = true }) { Symbol(R.drawable.ic_more, "Opcje wpisu") }
-                        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                            DropdownMenuItem(text = { Text("Kopiuj") }, onClick = {
+                        val colors = MaterialTheme.colorScheme
+                        val appName = stringResource(R.string.app_name)
+                        DropdownMenu(expanded = menu, onDismissRequest = { menu = false },
+                            modifier = Modifier.widthIn(min = 184.dp),
+                            shape = RoundedCornerShape(20.dp), containerColor = colors.surface,
+                            tonalElevation = 0.dp, shadowElevation = 6.dp,
+                            border = BorderStroke(1.dp, colors.outlineVariant)) {
+                            DropdownMenuItem(leadingIcon = { Symbol(R.drawable.ic_copy, size = 19) },
+                                text = { Text("Kopiuj", fontSize = 15.sp) }, onClick = {
                                 menu = false
                                 ctx.getSystemService(android.content.ClipboardManager::class.java)
-                                    .setPrimaryClip(android.content.ClipData.newPlainText("Luma", text))
+                                    .setPrimaryClip(android.content.ClipData.newPlainText(appName, text))
                             })
-                            DropdownMenuItem(text = { Text("Udostępnij") }, onClick = {
+                            DropdownMenuItem(leadingIcon = { Symbol(R.drawable.ic_share, size = 19) },
+                                text = { Text("Udostępnij", fontSize = 15.sp) }, onClick = {
                                 menu = false
                                 ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND)
                                     .setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), null))
                             })
-                            DropdownMenuItem(text = { Text("Usuń", color = MaterialTheme.colorScheme.error) },
+                            HorizontalDivider(Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+                            DropdownMenuItem(leadingIcon = { Symbol(R.drawable.ic_delete, size = 19, tint = colors.error) },
+                                text = { Text("Usuń", color = colors.error, fontSize = 15.sp) },
                                 onClick = { menu = false; close(onDelete) })
                         }
                     }

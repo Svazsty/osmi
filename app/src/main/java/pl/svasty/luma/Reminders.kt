@@ -17,7 +17,7 @@ private const val DONE = "pl.svasty.luma.DONE"
 private const val SNOOZE = "pl.svasty.luma.SNOOZE"
 private const val FLAGS = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
 
-class Reminders(private val app: LumaApp, private val dao: Entries) {
+class Reminders(private val app: OsmiApp, private val dao: Entries) {
     private val manager = app.getSystemService(NotificationManager::class.java)
     private val alarms = app.getSystemService(AlarmManager::class.java)
     private val lock = Mutex()
@@ -112,7 +112,7 @@ class Reminders(private val app: LumaApp, private val dao: Entries) {
         val detail = entry.times.firstOrNull()?.let { "Następne przypomnienie · " + timeLabel(it) }
             ?: "Przypomnienie · " + timeLabel(scheduled)
         val notification = NotificationCompat.Builder(app, CHANNEL)
-            .setSmallIcon(R.drawable.notification)
+            .setSmallIcon(R.drawable.mark)
             .setColor(app.getColor(R.color.evergreen))
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
@@ -144,9 +144,9 @@ class ReminderReceiver : BroadcastReceiver() {
         val result = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                (context.applicationContext as LumaApp).reminders.receive(intent)
+                (context.applicationContext as OsmiApp).reminders.receive(intent)
             } catch (e: Exception) {
-                Log.e("Luma", "Reminder processing failed", e)
+                Log.e("Osmi", "Reminder processing failed", e)
             } finally {
                 result.finish()
             }

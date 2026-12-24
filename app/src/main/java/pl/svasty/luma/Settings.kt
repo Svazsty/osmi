@@ -25,13 +25,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 
 @Composable
-fun Settings(model: LumaModel, theme: Theme, byTime: Boolean, enabled: Boolean, precise: Boolean,
+fun Settings(model: OsmiModel, theme: Theme, byTime: Boolean, enabled: Boolean, precise: Boolean,
              host: SnackbarHostState, back: () -> Unit) {
     val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) {
         it?.let(model::export)
@@ -40,6 +41,7 @@ fun Settings(model: LumaModel, theme: Theme, byTime: Boolean, enabled: Boolean, 
         it?.let(model::import)
     }
     val ctx = LocalContext.current
+    val name = stringResource(R.string.app_name)
     val version = remember { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }
     var origin by remember { mutableStateOf(Offset.Zero) }
     val scope = rememberCoroutineScope()
@@ -63,7 +65,7 @@ fun Settings(model: LumaModel, theme: Theme, byTime: Boolean, enabled: Boolean, 
         }
     }
     val systemDark = isSystemInDarkTheme()
-    Scaffold(modifier = reveal, snackbarHost = { SnackbarHost(host) }) { padding ->
+    Scaffold(modifier = reveal, snackbarHost = { NoticeHost(host, Modifier.padding(bottom = 12.dp)) }) { padding ->
         Column(Modifier.padding(padding).widthIn(max = 680.dp).fillMaxSize()
             .verticalScroll(rememberScrollState()).padding(20.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -103,14 +105,14 @@ fun Settings(model: LumaModel, theme: Theme, byTime: Boolean, enabled: Boolean, 
                     fontSize = 13.sp, lineHeight = 19.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     BackupAction("Eksportuj", R.drawable.ic_export) {
-                        export.launch("Luma-${LocalDate.now()}.json")
+                        export.launch("$name-${LocalDate.now()}.json")
                     }
                     BackupAction("Importuj", R.drawable.ic_import) {
                         load.launch(arrayOf("application/json", "text/plain"))
                     }
                 }
             }
-            Text("Luma  $version", Modifier.align(Alignment.CenterHorizontally).padding(top = 22.dp),
+            Text("$name  $version", Modifier.align(Alignment.CenterHorizontally).padding(top = 22.dp),
                 fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             HorizontalDivider(Modifier.padding(vertical = 20.dp))
             BetaFooter()

@@ -7,7 +7,7 @@ import androidx.room.Room
 
 val Context.preferences by preferencesDataStore("luma")
 
-class LumaApp : Application() {
-    val database by lazy { Room.databaseBuilder(this, LumaDb::class.java, "luma.db").build() }
+class OsmiApp : Application() {
+    val database by lazy { Room.databaseBuilder(this, OsmiDb::class.java, "luma.db").build() }
     val reminders by lazy { Reminders(this, database.entries()) }
 }

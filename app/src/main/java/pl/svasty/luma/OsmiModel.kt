@@ -15,8 +15,8 @@ import org.json.JSONObject
 enum class Theme(val label: String) { SYSTEM("Systemowy"), LIGHT("Jasny"), DARK("Ciemny") }
 data class Notice(val text: String, val undo: (suspend () -> Unit)? = null)
 
-class LumaModel(application: Application) : AndroidViewModel(application) {
-    private val app = application as LumaApp
+class OsmiModel(application: Application) : AndroidViewModel(application) {
+    private val app = application as OsmiApp
     private val dao = app.database.entries()
     val reminders = app.reminders
     val entries = dao.observe().stateIn(viewModelScope, SharingStarted.Eagerly, null)
@@ -37,7 +37,7 @@ class LumaModel(application: Application) : AndroidViewModel(application) {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                android.util.Log.e("Luma", error, e)
+                android.util.Log.e("Osmi", error, e)
                 notices.send(Notice(error))
             }
         }
@@ -75,14 +75,14 @@ class LumaModel(application: Application) : AndroidViewModel(application) {
                 .put("important", e.important).put("closed", e.closed)
                 .put("created", e.created).put("times", JSONArray(e.times)))
         }
-        val backup = JSONObject().put("luma", 1).put("entries", array)
+        val backup = JSONObject().put("osmi", 1).put("entries", array)
         requireNotNull(app.contentResolver.openOutputStream(uri, "wt")).bufferedWriter().use {
             it.write(backup.toString())
         }
         notices.send(Notice("Zapisano kopię • wpisów: ${array.length()}"))
     }
 
-    fun import(uri: Uri) = execute("Nie można wczytać kopii Lumy") {
+    fun import(uri: Uri) = execute("Nie można wczytać kopii danych") {
         val json = requireNotNull(app.contentResolver.openInputStream(uri)).bufferedReader().use {
             val result = StringBuilder()
             val buffer = CharArray(8192)
@@ -94,7 +94,8 @@ class LumaModel(application: Application) : AndroidViewModel(application) {
             }
             JSONObject(result.toString())
         }
-        require(json.getInt("luma") == 1)
+        // Backups from the original betas used the same schema with a different version key.
+        require(json.getInt(if (json.has("osmi")) "osmi" else "luma") == 1)
         val array = json.getJSONArray("entries")
         val now = System.currentTimeMillis()
         val items = List(array.length()) { i ->
