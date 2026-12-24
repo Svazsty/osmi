@@ -244,8 +244,8 @@ fun Editor(entry: Entry, enabled: Boolean, precise: Boolean, onDraft: (String) -
                 focus.requestFocus()
                 keyboard?.show()
             }
-            // Maintain momentum until the IME takes over the upward movement.
-            reveal.animateTo(1f, if (typing) tween(365, easing = CubicBezierEasing(.22f, .3f, .65f, .84f))
+            // imePadding follows the keyboard. Ease out only the sheet's own travel.
+            reveal.animateTo(1f, if (typing) tween(275, easing = CubicBezierEasing(.22f, .38f, .44f, 1f))
                 else tween(235))
         }
     }

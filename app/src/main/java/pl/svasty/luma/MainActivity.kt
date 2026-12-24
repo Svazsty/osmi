@@ -35,9 +35,14 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.graphics.lerp
@@ -150,7 +155,9 @@ fun NoticeHost(host: SnackbarHostState, modifier: Modifier = Modifier) {
 private fun Home(model: OsmiModel, theme: Theme, byTime: Boolean, requests: Channel<Intent>, revision: Int) {
     val items by model.entries.collectAsStateWithLifecycle()
     var tasks by rememberSaveable { mutableStateOf(true) }
-    var query by rememberSaveable { mutableStateOf<String?>(null) }
+    var searchOpen by rememberSaveable { mutableStateOf(false) }
+    var searchText by rememberSaveable { mutableStateOf("") }
+    val query = searchText.takeIf { searchOpen }
     var settings by rememberSaveable { mutableStateOf(false) }
     var editing by rememberSaveable { mutableStateOf<Long?>(null) }
     var shared by rememberSaveable { mutableStateOf<String?>(null) }
@@ -181,41 +188,28 @@ private fun Home(model: OsmiModel, theme: Theme, byTime: Boolean, requests: Chan
             }
         }
     }
-    BackHandler(enabled = query != null && !settings && editing == null) { query = null }
-    if (settings) {
-        BackHandler { settings = false }
-        Settings(model, theme, byTime, enabled, precise, host) { settings = false }
-        return
-    }
+    BackHandler(enabled = searchOpen && !settings && editing == null) { searchOpen = false }
+    BackHandler(enabled = settings) { settings = false }
 
     val hasTimers = items.orEmpty().any { it.times.isNotEmpty() }
-    Scaffold(snackbarHost = { NoticeHost(host, Modifier.padding(bottom = 82.dp)) },
-        modifier = when {
-            editing != null -> Modifier.semantics { hideFromAccessibility() }
+    val navigation = updateTransition(settings, label = "Settings")
+    val depth by navigation.animateFloat(
+        transitionSpec = { tween(if (targetState) 290 else 245) },
+        label = "List offset"
+    ) { if (it) 1f else 0f }
+    Scaffold(snackbarHost = { if (!settings) NoticeHost(host, Modifier.padding(bottom = 82.dp)) },
+        modifier = Modifier.graphicsLayer {
+            translationX = -size.width * .14f * depth
+        }.then(when {
+            settings || editing != null -> Modifier.semantics { hideFromAccessibility() }
             query != null -> Modifier.imePadding()
             else -> Modifier
-        }) { padding ->
+        })) { padding ->
         Column(Modifier.padding(padding).widthIn(max = 680.dp).fillMaxSize()
             .padding(horizontal = 18.dp)) {
-            Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 16.dp),
-                verticalAlignment = Alignment.CenterVertically) {
-                if (query == null) {
-                    Mark(36)
-                    Text(stringResource(R.string.app_name), Modifier.padding(start = 9.dp).weight(1f), fontSize = 31.sp,
-                        fontWeight = FontWeight.Bold, letterSpacing = (-1.2).sp)
-                    IconButton(onClick = { query = "" }) { Symbol(R.drawable.ic_search, "Szukaj") }
-                    IconButton(onClick = { settings = true }) { Symbol(R.drawable.ic_settings, "Ustawienia") }
-                } else {
-                    val focus = remember { FocusRequester() }
-                    OutlinedTextField(query.orEmpty(), { query = it }, singleLine = true,
-                        modifier = Modifier.fillMaxWidth().focusRequester(focus),
-                        shape = RoundedCornerShape(18.dp), placeholder = { Text("Szukaj w zakładce") },
-                        trailingIcon = { IconButton(onClick = { query = null }) {
-                            Symbol(R.drawable.ic_close, "Zamknij wyszukiwanie")
-                        } })
-                    LaunchedEffect(Unit) { focus.requestFocus() }
-                }
-            }
+            HomeHeader(searchOpen, searchText, onQuery = { searchText = it },
+                open = { searchText = ""; searchOpen = true },
+                close = { searchOpen = false }, settings = { settings = true })
             Segments(listOf("Zadania", "Pomysły"), if (tasks) 0 else 1) { tasks = it == 0 }
             if (hasTimers && (!enabled || !precise)) {
                 TextButton(onClick = { settings = true }) {
@@ -246,6 +240,13 @@ private fun Home(model: OsmiModel, theme: Theme, byTime: Boolean, requests: Chan
             }
         }
     }
+    navigation.AnimatedVisibility(visible = { it },
+        enter = slideInHorizontally(tween(290)) { it },
+        exit = slideOutHorizontally(tween(245)) { it }) {
+        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background, shadowElevation = 6.dp) {
+            Settings(model, theme, byTime, enabled, precise, host) { settings = false }
+        }
+    }
     val editId = editing
     if (editId != null && items != null) {
         val key = model.draft(tasks)
@@ -259,7 +260,7 @@ private fun Home(model: OsmiModel, theme: Theme, byTime: Boolean, requests: Chan
                     onSave = {
                         model.save(it, if (newDraft) key else null)
                         tasks = it.task
-                        query = null
+                        searchOpen = false
                         editing = null
                         shared = null
                     },
@@ -267,6 +268,61 @@ private fun Home(model: OsmiModel, theme: Theme, byTime: Boolean, requests: Chan
                     onDismiss = { editing = null; shared = null })
             }
         } else LaunchedEffect(editId) { editing = null }
+    }
+}
+
+@Composable
+private fun HomeHeader(searching: Boolean, text: String, onQuery: (String) -> Unit,
+                       open: () -> Unit, close: () -> Unit, settings: () -> Unit) {
+    val c = MaterialTheme.colorScheme
+    val focusManager = LocalFocusManager.current
+    AnimatedContent(searching, Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 16.dp),
+        contentAlignment = Alignment.CenterEnd, label = "Search",
+        transitionSpec = {
+            val pivot = TransformOrigin(.82f, .5f)
+            if (targetState) {
+                (scaleIn(tween(245), initialScale = .83f, transformOrigin = pivot) + fadeIn(tween(160, 35)))
+                    .togetherWith(slideOutHorizontally(tween(150)) { -it / 14 } + fadeOut(tween(100)))
+            } else {
+                (slideInHorizontally(tween(200)) { -it / 14 } + fadeIn(tween(145, 35)))
+                    .togetherWith(scaleOut(tween(170), targetScale = .83f, transformOrigin = pivot) + fadeOut(tween(130)))
+            }
+        }) { active ->
+        if (active) {
+            val focus = remember { FocusRequester() }
+            BasicTextField(text, onQuery, singleLine = true,
+                modifier = Modifier.fillMaxWidth().focusRequester(focus)
+                    .semantics { contentDescription = "Szukaj w zakładce" },
+                textStyle = MaterialTheme.typography.bodyLarge.copy(color = c.onSurface),
+                cursorBrush = SolidColor(c.primary),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
+                decorationBox = { input ->
+                    Row(Modifier.fillMaxWidth().background(c.surface, RoundedCornerShape(18.dp))
+                        .padding(start = 15.dp).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Symbol(R.drawable.ic_search, size = 20, tint = c.primary)
+                        Box(Modifier.padding(start = 10.dp).weight(1f)) {
+                            if (text.isEmpty()) Text("Szukaj w zakładce", color = c.onSurfaceVariant,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            input()
+                        }
+                        IconButton(onClick = { focusManager.clearFocus(); close() }) {
+                            Symbol(R.drawable.ic_close, "Zamknij wyszukiwanie", size = 20, tint = c.onSurfaceVariant)
+                        }
+                    }
+                })
+            LaunchedEffect(searching) {
+                if (searching) focus.requestFocus() else focusManager.clearFocus()
+            }
+        } else {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Mark(36)
+                Text(stringResource(R.string.app_name), Modifier.padding(start = 9.dp).weight(1f), fontSize = 31.sp,
+                    fontWeight = FontWeight.Bold, letterSpacing = (-1.2).sp)
+                IconButton(onClick = open) { Symbol(R.drawable.ic_search, "Szukaj") }
+                IconButton(onClick = settings) { Symbol(R.drawable.ic_settings, "Ustawienia") }
+            }
+        }
     }
 }
 
@@ -332,17 +388,11 @@ private fun ArchiveButton(tasks: Boolean, count: Int, open: Boolean, toggle: () 
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(if (pressed) .97f else 1f, tween(125))
     val angle by animateFloatAsState(if (open) 0f else -90f, tween(230))
-    val color by animateColorAsState(when {
-        pressed -> c.primaryContainer
-        open -> c.primaryContainer.copy(alpha = .64f)
-        else -> Color.Transparent
-    }, tween(160))
     Row(Modifier.padding(top = 6.dp)
         .graphicsLayer { scaleX = scale; scaleY = scale }
         .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = toggle)
         .semantics { stateDescription = if (open) "Rozwinięte" else "Zwinięte" }
-        .padding(vertical = 5.dp).background(color, RoundedCornerShape(13.dp))
-        .heightIn(min = 38.dp).padding(start = 8.dp, end = 12.dp),
+        .heightIn(min = 48.dp).padding(start = 8.dp, end = 12.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Icon(painterResource(R.drawable.ic_down), null, Modifier.size(16.dp).rotate(angle), tint = c.primary)
         Text(if (tasks) "Zrobione" else "Archiwum", fontSize = 14.sp, color = c.primary,
@@ -454,11 +504,19 @@ private fun EntryRow(e: Entry, byTime: Boolean, modifier: Modifier, edit: () -> 
             }
             if (expanded) {
                 FlowRow(Modifier.padding(horizontal = 9.dp)) {
-                    TextButton(onClick = edit) { Text("Edytuj") }
-                    if (!e.closed) TextButton(onClick = star) { Text(if (e.important) "Zwykłe" else "Ważne") }
-                    if (!e.task && !e.closed) TextButton(onClick = toggle) { Text("Archiwizuj") }
+                    EntryAction("Edytuj", edit)
+                    if (!e.closed) EntryAction(if (e.important) "Zwykłe" else "Ważne", star)
+                    if (!e.task && !e.closed) EntryAction("Archiwizuj", toggle)
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun EntryAction(label: String, onClick: () -> Unit) {
+    TextButton(onClick = onClick, modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
+        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)) {
+        Text(label, fontSize = 13.sp, lineHeight = 18.sp)
     }
 }
