@@ -54,7 +54,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         if (savedInstanceState == null) requests.trySend(intent)
         setContent {
-            val prefs by model.prefs.collectAsStateWithLifecycle()
+            val prefs = model.prefs.collectAsStateWithLifecycle().value ?: return@setContent
             val theme = Theme.entries.find { it.name == prefs[model.themeKey] } ?: Theme.SYSTEM
             val dark = when (theme) {
                 Theme.SYSTEM -> isSystemInDarkTheme()
@@ -86,27 +86,27 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private val day = lightColorScheme(
-    primary = Color(0xFF006B56), onPrimary = Color.White,
-    secondaryContainer = Color(0xFFD4F5E7), onSecondaryContainer = Color(0xFF005342),
-    background = Color(0xFFF4F7F4), onBackground = Color(0xFF152621),
-    surface = Color.White, onSurface = Color(0xFF162822),
-    surfaceVariant = Color(0xFFE5ECE8), onSurfaceVariant = Color(0xFF52665F),
-    primaryContainer = Color(0xFFD4F5E7), onPrimaryContainer = Color(0xFF005342),
-    outline = Color(0xFF647970), outlineVariant = Color(0xFFD5E1DA),
-    surfaceContainerLow = Color(0xFFFAFCFA), surfaceContainer = Color(0xFFF4F7F4),
-    surfaceContainerHigh = Color(0xFFEDF3EF)
+internal val day = lightColorScheme(
+    primary = Color(0xFF12654F), onPrimary = Color(0xFFFFFAF3),
+    secondaryContainer = Color(0xFFDCEADF), onSecondaryContainer = Color(0xFF154C3B),
+    background = Color(0xFFF6EBDD), onBackground = Color(0xFF30271F),
+    surface = Color(0xFFFFFAF3), onSurface = Color(0xFF30271F),
+    surfaceVariant = Color(0xFFEADAC6), onSurfaceVariant = Color(0xFF6D5948),
+    primaryContainer = Color(0xFFDCEADF), onPrimaryContainer = Color(0xFF154C3B),
+    outline = Color(0xFF897460), outlineVariant = Color(0xFFD8C5AF),
+    surfaceContainerLow = Color(0xFFFBF2E6), surfaceContainer = Color(0xFFF6EBDD),
+    surfaceContainerHigh = Color(0xFFF1E2D1)
 )
-private val night = darkColorScheme(
-    primary = Color(0xFF7BE4C0), onPrimary = Color(0xFF00382D),
-    secondaryContainer = Color(0xFF164C40), onSecondaryContainer = Color(0xFFA8F7DB),
-    background = Color(0xFF101714), onBackground = Color(0xFFEDF8F2),
-    surface = Color(0xFF1C2823), onSurface = Color(0xFFEDF8F2),
-    surfaceVariant = Color(0xFF25342E), onSurfaceVariant = Color(0xFFADBCB6),
-    primaryContainer = Color(0xFF164C40), onPrimaryContainer = Color(0xFFA8F7DB),
-    outline = Color(0xFFA2BAAE), outlineVariant = Color(0xFF34453C),
-    surfaceContainerLow = Color(0xFF18231F), surfaceContainer = Color(0xFF202E28),
-    surfaceContainerHigh = Color(0xFF24332D)
+internal val night = darkColorScheme(
+    primary = Color(0xFF83D6B2), onPrimary = Color(0xFF102E23),
+    secondaryContainer = Color(0xFF233F34), onSecondaryContainer = Color(0xFFC1EAD6),
+    background = Color(0xFF101112), onBackground = Color(0xFFF4F1EB),
+    surface = Color(0xFF1D1F20), onSurface = Color(0xFFF4F1EB),
+    surfaceVariant = Color(0xFF292B2D), onSurfaceVariant = Color(0xFFB8B8B5),
+    primaryContainer = Color(0xFF233F34), onPrimaryContainer = Color(0xFFC1EAD6),
+    outline = Color(0xFF969895), outlineVariant = Color(0xFF414345),
+    surfaceContainerLow = Color(0xFF191B1C), surfaceContainer = Color(0xFF212324),
+    surfaceContainerHigh = Color(0xFF252729)
 )
 
 @Composable
@@ -116,10 +116,7 @@ fun Symbol(id: Int, label: String? = null, size: Int = 22, tint: Color = LocalCo
 
 @Composable
 fun Mark(size: Int) {
-    Box(Modifier.size(size.dp).background(Color(0xFF006652), RoundedCornerShape((size/3).dp)),
-        contentAlignment = Alignment.Center) {
-        Image(painterResource(R.drawable.mark), null, Modifier.fillMaxSize())
-    }
+    Symbol(R.drawable.mark, size = size, tint = MaterialTheme.colorScheme.onBackground)
 }
 
 @Composable
@@ -176,8 +173,8 @@ private fun Home(model: LumaModel, theme: Theme, byTime: Boolean, requests: Chan
             Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 16.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 if (query == null) {
-                    Mark(37)
-                    Text("Luma", Modifier.padding(start = 11.dp).weight(1f), fontSize = 31.sp,
+                    Mark(36)
+                    Text("Luma", Modifier.padding(start = 9.dp).weight(1f), fontSize = 31.sp,
                         fontWeight = FontWeight.Bold, letterSpacing = (-1.2).sp)
                     IconButton(onClick = { query = "" }) { Symbol(R.drawable.ic_search, "Szukaj") }
                     IconButton(onClick = { settings = true }) { Symbol(R.drawable.ic_settings, "Ustawienia") }
@@ -225,7 +222,7 @@ private fun Home(model: LumaModel, theme: Theme, byTime: Boolean, requests: Chan
     val editId = editing
     if (editId != null && items != null) {
         val key = model.draft(tasks)
-        val entry = if (editId == 0L) Entry(task = tasks, text = shared ?: prefs[key].orEmpty())
+        val entry = if (editId == 0L) Entry(task = tasks, text = shared ?: prefs?.get(key).orEmpty())
             else items?.find { it.id == editId }
         if (entry != null) {
             val newDraft = editId == 0L && shared == null
@@ -325,10 +322,10 @@ private fun ArchiveButton(tasks: Boolean, count: Int, open: Boolean, toggle: () 
 }
 
 @Composable
-fun Segments(names: List<String>, index: Int, select: (Int) -> Unit) {
+fun Segments(names: List<String>, index: Int, modifier: Modifier = Modifier, select: (Int) -> Unit) {
     val c = MaterialTheme.colorScheme
     val position by animateFloatAsState(index.toFloat(), spring(dampingRatio = 1f, stiffness = 520f))
-    Box(Modifier.fillMaxWidth().background(c.surfaceVariant, RoundedCornerShape(18.dp)).padding(4.dp)) {
+    Box(modifier.fillMaxWidth().background(c.surfaceVariant, RoundedCornerShape(18.dp)).padding(4.dp)) {
         Box(Modifier.matchParentSize()) {
             Box(Modifier.fillMaxHeight().fillMaxWidth(1f / names.size)
                 .graphicsLayer { translationX = size.width * position }
@@ -381,7 +378,7 @@ private fun EntryRow(e: Entry, byTime: Boolean, modifier: Modifier, edit: () -> 
     Surface(modifier.fillMaxWidth().padding(bottom = 8.dp), shape = RoundedCornerShape(18.dp)) {
         Column(Modifier.animateContentSize(tween(220))) {
             Row(Modifier.padding(start = 3.dp, end = 5.dp, top = 7.dp, bottom = 7.dp),
-                verticalAlignment = Alignment.CenterVertically) {
+                verticalAlignment = Alignment.Top) {
                 IconButton(onClick = {
                     haptic.performHapticFeedback(HapticFeedbackType.ToggleOn)
                     if (e.task || e.closed) toggle() else edit()
@@ -407,7 +404,9 @@ private fun EntryRow(e: Entry, byTime: Boolean, modifier: Modifier, edit: () -> 
                         }
                     }
                 }
-                if (byTime && e.important) Symbol(R.drawable.ic_star, "Ważne", 15, c.primary)
+                if (byTime && e.important) Box(Modifier.height(48.dp), contentAlignment = Alignment.Center) {
+                    Symbol(R.drawable.ic_star, "Ważne", 15, c.primary)
+                }
                 IconButton(onClick = { expanded = !expanded }) {
                     Icon(painterResource(if (long || expanded) R.drawable.ic_down else R.drawable.ic_more),
                         if (expanded) "Zwiń" else "Rozwiń", Modifier.size(19.dp).rotate(rotation),

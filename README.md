@@ -15,7 +15,7 @@ Luma keeps tasks and ideas in two lists. A few words are enough to save an idea.
 
 - **Capture** text from another app, search a list, or pick up an unfinished draft.
 - **Organize** by importance or next reminder. Archive ideas and undo accidental changes.
-- **Remember** with multiple alerts per entry. Snooze for 15 minutes or finish a task from its notification.
+- **Remember** with multiple alerts per entry. Scroll hours and minutes separately or tap a nearby number. Snooze for 15 minutes or finish a task from its notification.
 - **Keep control** with light, dark and system themes. Data stays on the device unless you export or share it.
 
 ### Run locally

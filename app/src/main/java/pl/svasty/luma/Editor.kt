@@ -68,12 +68,13 @@ fun Permissions(enabled: Boolean, precise: Boolean) {
         }
         !precise && Build.VERSION.SDK_INT >= 31 -> {
             Text("Android może opóźniać przypomnienia. Zezwól na dokładne alarmy, jeśli liczy się godzina.",
-                fontSize = 14.sp)
+                fontSize = 13.sp, lineHeight = 19.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             TextButton(onClick = { open(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, appUri)) }) {
                 Text("Zezwól na dokładne alarmy")
             }
         }
-        else -> Text("Powiadomienia i dokładne alarmy są włączone.", fontSize = 14.sp)
+        else -> Text("Powiadomienia i dokładne alarmy są włączone.",
+            fontSize = 13.sp, lineHeight = 19.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 

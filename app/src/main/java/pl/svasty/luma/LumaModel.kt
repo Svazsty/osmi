@@ -23,7 +23,7 @@ class LumaModel(application: Application) : AndroidViewModel(application) {
     val notices = Channel<Notice>(Channel.UNLIMITED)
     val themeKey = stringPreferencesKey("theme")
     val timeKey = booleanPreferencesKey("byTime")
-    val prefs = app.preferences.data.stateIn(viewModelScope, SharingStarted.Eagerly, emptyPreferences())
+    val prefs = app.preferences.data.stateIn(viewModelScope, SharingStarted.Eagerly, null)
     fun draft(task: Boolean) = stringPreferencesKey(if (task) "draftTask" else "draftIdea")
 
     fun <T> preference(key: Preferences.Key<T>, value: T) {

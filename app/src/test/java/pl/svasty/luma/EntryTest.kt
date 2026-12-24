@@ -1,19 +1,42 @@
 package pl.svasty.luma
 
+import androidx.compose.ui.graphics.luminance
 import org.junit.Assert.*
 import org.junit.Test
 import java.time.*
 
 class EntryTest {
+    @Test fun wheelsUseTheMiddleRowAndWrapIndependently() {
+        for (count in listOf(24, 60)) {
+            assertEquals(0, wheelValue(59999, 0, 120, count))
+            assertEquals(count - 1, wheelValue(59998, 59, 120, count))
+            assertEquals(0, wheelValue(59998, 61, 120, count))
+            assertEquals(1, wheelValue(60000, 0, 120, count))
+        }
+    }
+
+    @Test fun themeTextAndActionsHaveReadableContrast() {
+        for (scheme in listOf(day, night)) with(scheme) {
+            for ((ink, paper) in listOf(onBackground to background, onSurface to surface,
+                onSurfaceVariant to background, onSurfaceVariant to surfaceVariant,
+                primary to background, primary to surface, onPrimary to primary,
+                onPrimaryContainer to primaryContainer)) {
+                val a = ink.luminance()
+                val b = paper.luminance()
+                assertTrue("$ink on $paper", (maxOf(a, b) + .05f) / (minOf(a, b) + .05f) >= 4.5f)
+            }
+        }
+    }
+
     @Test fun validatesLocalReminderTime() {
         val zone = ZoneId.of("Europe/Warsaw")
         val spring = LocalDate.of(2026, 3, 29)
-        assertNull(reminderInstant(spring, "02", "30", zone))
-        assertNull(reminderInstant(spring, "24", "00", zone))
-        assertNull(reminderInstant(spring, "10", "60", zone))
-        assertNull(reminderInstant(spring, "", "00", zone))
+        assertNull(reminderInstant(spring, 2, 30, zone))
+        assertNull(reminderInstant(spring, 24, 0, zone))
+        assertNull(reminderInstant(spring, 10, 60, zone))
+        assertNull(reminderInstant(spring, -1, 0, zone))
         assertEquals(Instant.parse("2026-03-29T01:15:00Z").toEpochMilli(),
-            reminderInstant(spring, "03", "15", zone))
+            reminderInstant(spring, 3, 15, zone))
     }
 
     @Test fun normalizesUpcomingAlarms() {
