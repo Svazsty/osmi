@@ -16,7 +16,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
@@ -27,6 +27,9 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.animation.core.tween
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import androidx.compose.animation.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -79,6 +82,7 @@ fun Permissions(enabled: Boolean, precise: Boolean) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun Editor(entry: Entry, enabled: Boolean, precise: Boolean, onDraft: (String) -> Unit,
            onSave: (Entry) -> Unit, onDelete: () -> Unit, onDismiss: () -> Unit) {
@@ -238,15 +242,39 @@ fun Editor(entry: Entry, enabled: Boolean, precise: Boolean, onDraft: (String) -
                 }
             }
         }
-        LaunchedEffect(Unit) {
+        val ime = WindowInsets.ime
+        val imeTarget = WindowInsets.imeAnimationTarget
+        LaunchedEffect(closing) {
+            if (closing) return@LaunchedEffect
             val typing = entry.id == 0L && !showTimes
             if (typing) {
+                val start = ime.getBottom(density)
                 focus.requestFocus()
                 keyboard?.show()
+                // Follow the system's actual travel, including keyboards with a custom duration.
+                if (start == 0) {
+                    // Give immediate feedback while the IME starts, revealing only the handle.
+                    val handle = launch { reveal.animateTo(.10f, tween(200)) }
+                    val target = withTimeoutOrNull(680) {
+                        snapshotFlow { imeTarget.getBottom(density) to ime.getBottom(density) }
+                            .first { (end, current) -> end > 0 && current > 0 }.first
+                    }
+                    handle.cancelAndJoin()
+                    if (target != null && ime.getBottom(density) < target) {
+                        val initial = reveal.value
+                        withTimeoutOrNull(500) {
+                            snapshotFlow { ime.getBottom(density) }.first { bottom ->
+                                val progress = (bottom.toFloat() / target).coerceIn(0f, 1f)
+                                val next = initial + (1f - initial) * progress
+                                if (next > reveal.value) reveal.snapTo(next)
+                                progress == 1f
+                            }
+                        }
+                    }
+                }
             }
-            // imePadding follows the keyboard. Ease out only the sheet's own travel.
-            reveal.animateTo(1f, if (typing) tween(275, easing = CubicBezierEasing(.22f, .38f, .44f, 1f))
-                else tween(235))
+            // Editing, floating keyboards and hardware keyboards can have no inset animation.
+            if (reveal.value < 1f) reveal.animateTo(1f, tween(220, easing = FastOutSlowInEasing))
         }
     }
 }

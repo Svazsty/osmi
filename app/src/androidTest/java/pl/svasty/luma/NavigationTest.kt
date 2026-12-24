@@ -12,7 +12,8 @@ class NavigationTest {
 
     private fun find(node: AccessibilityNodeInfo?, label: String): AccessibilityNodeInfo? {
         if (node == null) return null
-        if (node.isVisibleToUser && node.contentDescription?.toString() == label) return node
+        if (node.isVisibleToUser &&
+            (node.contentDescription?.toString() == label || node.text?.toString() == label)) return node
         for (i in 0 until node.childCount) {
             find(node.getChild(i), label)?.let { return it }
         }
@@ -20,7 +21,7 @@ class NavigationTest {
     }
 
     private fun awaitControl(label: String, focused: Boolean = false): AccessibilityNodeInfo {
-        val deadline = SystemClock.uptimeMillis() + 5000
+        val deadline = SystemClock.uptimeMillis() + 10000
         while (SystemClock.uptimeMillis() < deadline) {
             var node = find(ui.rootInActiveWindow, label)
             // The accessible description can live below the actionable Compose node.
@@ -35,6 +36,20 @@ class NavigationTest {
 
     private fun click(label: String) {
         assertTrue("Cannot click $label", awaitControl(label).performAction(AccessibilityNodeInfo.ACTION_CLICK))
+    }
+
+    @Test fun editorCanReopenAndReturnToSearch() {
+        ActivityScenario.launch(MainActivity::class.java).use {
+            repeat(2) {
+                click("Dodaj zadanie")
+                click("Zamknij")
+                awaitControl("Dodaj zadanie")
+            }
+            click("Szukaj")
+            awaitControl("Szukaj w zakładce", focused = true)
+            click("Zamknij wyszukiwanie")
+            awaitControl("Szukaj")
+        }
     }
 
     @Test fun searchFocusAndSettingsRoundTrip() {

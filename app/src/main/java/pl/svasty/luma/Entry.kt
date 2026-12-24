@@ -30,16 +30,40 @@ fun sortedEntries(items: List<Entry>, byTime: Boolean): List<Entry> =
         .thenByDescending { it.important }
         .thenByDescending { it.created })
 
+internal data class EntryGroups(val first: List<Entry>, val rest: List<Entry>, val archive: List<Entry>) {
+    fun isEmpty() = first.isEmpty() && rest.isEmpty() && archive.isEmpty()
+}
+
+internal fun groupEntries(ordered: List<Entry>, term: String, byTime: Boolean): EntryGroups {
+    val first = mutableListOf<Entry>()
+    val rest = mutableListOf<Entry>()
+    val archive = mutableListOf<Entry>()
+    for (entry in ordered) {
+        if (term.isNotEmpty() && !entry.text.contains(term, ignoreCase = true)) continue
+        when {
+            entry.closed -> archive.add(entry)
+            (if (byTime) entry.times.isNotEmpty() else entry.important) -> first.add(entry)
+            else -> rest.add(entry)
+        }
+    }
+    return EntryGroups(first, rest, archive)
+}
+
+private object LabelFormats {
+    private val polish = Locale.forLanguageTag("pl-PL")
+    val shortDate = DateTimeFormatter.ofPattern("d MMM", polish)
+    val fullDate = DateTimeFormatter.ofPattern("d MMM yyyy", polish)
+    val time = DateTimeFormatter.ofPattern("HH:mm", polish)
+}
+
 fun timeLabel(millis: Long, today: LocalDate = LocalDate.now()): String {
     val date = Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault())
     val day = when (date.toLocalDate()) {
         today -> "Dziś"
         today.plusDays(1) -> "Jutro"
-        else -> date.format(DateTimeFormatter.ofPattern(
-            if (today.year == date.year) "d MMM" else "d MMM yyyy", Locale.forLanguageTag("pl-PL")
-        ))
+        else -> date.format(if (today.year == date.year) LabelFormats.shortDate else LabelFormats.fullDate)
     }
-    return day + " · " + date.format(DateTimeFormatter.ofPattern("HH:mm"))
+    return day + " · " + date.format(LabelFormats.time)
 }
 
 class TimesConverter {

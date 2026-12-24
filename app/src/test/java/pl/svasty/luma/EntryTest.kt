@@ -63,6 +63,21 @@ class EntryTest {
         assertEquals(listOf(soon, later, urgent, done), sortedEntries(data, true))
     }
 
+    @Test fun filteringKeepsOrderAndSeparatesCompletedEntriesInBothModes() {
+        val urgent = Entry(1, "Łódź", important = true)
+        val soon = Entry(2, "pociąg do Łodzi", times = listOf(3))
+        val later = Entry(3, "Łódź wieczorem", times = listOf(5), created = soon.created + 1)
+        val done = Entry(4, "Łódź", important = true, closed = true)
+        val all = listOf(done, later, urgent, soon, Entry(5, "Kraków"))
+        val priority = groupEntries(sortedEntries(all, false), "łÓD", false)
+        assertEquals(EntryGroups(listOf(urgent), listOf(later), listOf(done)), priority)
+        val schedule = groupEntries(sortedEntries(all, true), "Ł", true)
+        assertEquals(EntryGroups(listOf(soon, later), listOf(urgent), listOf(done)), schedule)
+        assertTrue(groupEntries(all, "Berlin", false).isEmpty())
+        assertEquals(listOf(done), groupEntries(listOf(done), "", true).archive)
+        assertFalse(groupEntries(listOf(done), "", false).isEmpty())
+    }
+
     @Test fun persistedTimesRoundTrip() {
         val converter = TimesConverter()
         listOf(emptyList(), listOf(123L, 1798064314558L)).forEach {
