@@ -6,6 +6,12 @@
 <p align="center"><strong>Beta</strong> · Android 9+ · Kotlin · Jetpack Compose · Offline · Polish UI</p>
 
 <p align="center">
+  <a href="https://github.com/Svazsty/osmi/releases/download/v0.1.6-beta/Osmi-0.1.6-beta.apk"><img src="docs/download-apk.svg" alt="Download Osmi 0.1.6 beta APK for Android" width="270"></a>
+  <br>
+  <sub>2.61 MiB · <a href="https://github.com/Svazsty/osmi/releases/tag/v0.1.6-beta">Installation &amp; release notes</a></sub>
+</p>
+
+<p align="center">
   <img src="docs/screenshots/tasks.png" alt="Tasks sorted by priority, light theme" width="38%">
   &nbsp;&nbsp;
   <img src="docs/screenshots/ideas.png" alt="Expanded idea, dark theme" width="38%">

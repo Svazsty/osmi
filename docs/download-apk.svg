@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="270" height="54" viewBox="0 0 270 54" role="img" aria-labelledby="title">
+  <title id="title">Download Osmi 0.1.6 beta APK for Android</title>
+  <style>
+    .button { fill: #12654f }
+    .label { color: #fffaf3 }
+    .badge { fill: #dceadf }
+    .version { fill: #154c3b }
+    @media (prefers-color-scheme: dark) {
+      .button { fill: #83d6b2 }
+      .label { color: #102e23 }
+      .badge { fill: #154c3b }
+      .version { fill: #edf9f1 }
+    }
+  </style>
+  <rect class="button" width="270" height="54" rx="17"/>
+  <g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif">
+    <g class="label">
+      <path d="M29 16v14m-6-6 6 6 6-6M19 30v4a3 3 0 0 0 3 3h14a3 3 0 0 0 3-3v-4"
+            fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>
+      <text x="50" y="33" font-size="16" font-weight="600" fill="currentColor">Download APK</text>
+    </g>
+    <rect class="badge" x="175" y="13" width="82" height="28" rx="10"/>
+    <text class="version" x="216" y="31.5" text-anchor="middle" font-size="13" font-weight="600">0.1.6 beta</text>
+  </g>
+</svg>
