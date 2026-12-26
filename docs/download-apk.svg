@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="270" height="54" viewBox="0 0 270 54" role="img" aria-labelledby="title">
-  <title id="title">Download Osmi 0.1.6 beta APK for Android</title>
+  <title id="title">Download Osmi 0.1.7 beta APK for Android</title>
   <style>
     .button { fill: #12654f }
     .label { color: #fffaf3 }
@@ -20,6 +20,6 @@
       <text x="50" y="33" font-size="16" font-weight="600" fill="currentColor">Download APK</text>
     </g>
     <rect class="badge" x="175" y="13" width="82" height="28" rx="10"/>
-    <text class="version" x="216" y="31.5" text-anchor="middle" font-size="13" font-weight="600">0.1.6 beta</text>
+    <text class="version" x="216" y="31.5" text-anchor="middle" font-size="13" font-weight="600">0.1.7 beta</text>
   </g>
 </svg>
