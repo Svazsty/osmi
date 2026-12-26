@@ -19,6 +19,7 @@ class OsmiModel(application: Application) : AndroidViewModel(application) {
     private val app = application as OsmiApp
     private val dao = app.database.entries()
     val reminders = app.reminders
+    internal val updates = Updates(app, viewModelScope)
     val entries = dao.observe().stateIn(viewModelScope, SharingStarted.Eagerly, null)
     val notices = Channel<Notice>(Channel.UNLIMITED)
     val themeKey = stringPreferencesKey("theme")

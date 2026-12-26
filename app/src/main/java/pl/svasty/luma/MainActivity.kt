@@ -256,6 +256,7 @@ private fun Home(model: OsmiModel, theme: Theme, byTime: Boolean, requests: Chan
         }
     }
     val editId = editing
+    UpdateHost(model, revision, idle = editId == null && !searchOpen && !settings)
     if (editId != null && items != null) {
         val key = model.draft(tasks)
         val entry = if (editId == 0L) remember(tasks, shared) {

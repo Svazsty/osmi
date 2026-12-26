@@ -112,8 +112,7 @@ fun Settings(model: OsmiModel, theme: Theme, byTime: Boolean, enabled: Boolean, 
                     }
                 }
             }
-            Text("$name  $version", Modifier.align(Alignment.CenterHorizontally).padding(top = 22.dp),
-                fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            UpdateSection(model, version.orEmpty())
             HorizontalDivider(Modifier.padding(vertical = 20.dp))
             BetaFooter()
         }
@@ -121,13 +120,13 @@ fun Settings(model: OsmiModel, theme: Theme, byTime: Boolean, enabled: Boolean, 
 }
 
 @Composable
-private fun SettingsTitle(text: String) {
+internal fun SettingsTitle(text: String) {
     Text(text, Modifier.padding(top = 21.dp, bottom = 8.dp),
         fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
 }
 
 @Composable
-private fun BackupAction(label: String, icon: Int, click: () -> Unit) {
+internal fun BackupAction(label: String, icon: Int, click: () -> Unit) {
     val c = MaterialTheme.colorScheme
     OutlinedButton(onClick = click, shape = RoundedCornerShape(13.dp),
         colors = ButtonDefaults.outlinedButtonColors(containerColor = c.surface),

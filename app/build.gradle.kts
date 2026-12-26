@@ -11,9 +11,14 @@ android {
         applicationId = "pl.svasty.luma"
         minSdk = 28
         targetSdk = 37
-        versionCode = 7
-        versionName = "0.1.6-beta"
+        versionCode = 8
+        versionName = "0.1.7-beta"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+    flavorDimensions += "channel"
+    productFlavors {
+        create("github") { dimension = "channel" }
+        create("play") { dimension = "channel" }
     }
     buildTypes {
         release {
@@ -48,6 +53,7 @@ dependencies {
     implementation("androidx.room:room-runtime:2.8.5")
     ksp("androidx.room:room-compiler:2.8.5")
     implementation("androidx.datastore:datastore-preferences:1.3.0")
+    "playImplementation"("com.google.android.play:app-update:2.1.0")
     testImplementation("junit:junit:4.13.2")
     androidTestImplementation(composeBom)
     androidTestImplementation("androidx.compose.ui:ui-test-junit4")
