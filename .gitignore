@@ -9,9 +9,16 @@ work/
 releases/
 *.jks
 *.keystore
+key.properties
+keystore.properties
+*.p12
+*.pem
+*.key
 *.apk
 *.aab
 *.env
+.env.*
+!.env.example
 *.log
 captures/
 .externalNativeBuild/

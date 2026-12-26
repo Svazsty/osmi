@@ -3,7 +3,7 @@
 </p>
 <h1 align="center">Osmi</h1>
 <p align="center">Capture a thought. Turn it into a task. Pick when to be reminded.</p>
-<p align="center"><strong>Android 9+</strong> · Kotlin · Jetpack Compose · Offline · Polish UI</p>
+<p align="center"><strong>Beta</strong> · Android 9+ · Kotlin · Jetpack Compose · Offline · Polish UI</p>
 
 <p align="center">
   <img src="docs/screenshots/tasks.png" alt="Tasks sorted by priority, light theme" width="38%">
@@ -29,15 +29,15 @@ Osmi keeps tasks and ideas in two lists. A few words are enough to save an idea.
 
 ### Run locally
 
-Open in Android Studio with Android SDK 37.0. The project was built with JDK 25 and the included Gradle wrapper.
+Open in Android Studio with Android SDK 37.0. The project was built with JDK 25 and the included Gradle wrapper. Select the `debug` variant to run on an emulator. To check the project and build an optimized preview on Windows, run
 
 ```powershell
 .\gradlew.bat testDebugUnitTest lintDebug assemblePreview
 ```
 
-The optimized, debug-signed preview is written to `app/build/outputs/apk/preview/`. Use the same signing key for updates. Back up your entries before uninstalling. A manual JSON backup is plain text and contains your entries and reminders.
+The debug-signed preview is written to `app/build/outputs/apk/preview/` for local testing. Osmi keeps its original application ID (`pl.svasty.luma`) so existing beta installations can update in place with the same signing key. A build from another machine may use a different key. Back up your entries before uninstalling. A manual JSON backup is plain text and contains your entries and reminders.
 
-For device tests, use a dedicated emulator. Enable notifications and exact alarms for Osmi to include the reminder test, then run `./gradlew connectedDebugAndroidTest`. Without exact alarm access, alerts may arrive late. Future times are stored as instants and shown in local time.
+For device tests, use a dedicated emulator. Install the debug build and enable notifications and exact alarms for Osmi to include the reminder test, then run `./gradlew connectedDebugAndroidTest`. The suite checks card spacing during expansion and reversal, navigation, backup, undo and reminder actions. Without exact alarm access, alerts may arrive late. Future times are stored as instants and shown in local time.
 
 ---
 

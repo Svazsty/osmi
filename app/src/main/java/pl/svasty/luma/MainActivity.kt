@@ -8,7 +8,6 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.foundation.lazy.*
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.*
@@ -51,7 +50,6 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -212,7 +210,7 @@ private fun Home(model: OsmiModel, theme: Theme, byTime: Boolean, requests: Chan
         modifier = Modifier.graphicsLayer {
             translationX = -size.width * .14f * depth
         }.then(when {
-            settings || editing != null -> Modifier.semantics { hideFromAccessibility() }
+            settings || navigation.currentState || editing != null -> Modifier.semantics { hideFromAccessibility() }
             else -> Modifier.imePadding()
         })) { padding ->
         Column(Modifier.padding(padding).widthIn(max = 680.dp).fillMaxSize()
@@ -425,7 +423,8 @@ private fun ArchiveButton(tasks: Boolean, count: Int, open: Boolean, toggle: () 
         .semantics { stateDescription = if (open) "Rozwinięte" else "Zwinięte" }
         .heightIn(min = 48.dp).padding(start = 8.dp, end = 12.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Icon(painterResource(R.drawable.ic_down), null, Modifier.size(16.dp).rotate(angle), tint = c.primary)
+        Icon(painterResource(R.drawable.ic_down), null, Modifier.size(16.dp).graphicsLayer { rotationZ = angle },
+            tint = c.primary)
         Text(if (tasks) "Zrobione" else "Archiwum", fontSize = 14.sp, color = c.primary,
             fontWeight = FontWeight.SemiBold)
         Text(count.toString(), color = c.onSurfaceVariant, fontSize = 13.sp)
@@ -474,7 +473,9 @@ fun Section(name: String) {
 
 private fun LazyListScope.entryRows(group: List<Entry>, model: OsmiModel, byTime: Boolean, edit: (Long) -> Unit) {
     items(group, key = { it.id }) { entry ->
-        EntryRow(entry, byTime, Modifier.animateItem(fadeInSpec = tween(210), fadeOutSpec = tween(155)), { edit(entry.id) }, { model.toggle(entry) },
+        // The row already animates its height. A second placement animation makes siblings lag behind.
+        val motion = Modifier.animateItem(fadeInSpec = tween(210), placementSpec = null, fadeOutSpec = tween(155))
+        EntryRow(entry, byTime, motion, { edit(entry.id) }, { model.toggle(entry) },
             { model.save(entry.copy(important = !entry.important)) })
     }
 }
@@ -495,8 +496,10 @@ private fun EntryRow(e: Entry, byTime: Boolean, modifier: Modifier, edit: () -> 
     Surface(modifier.fillMaxWidth().padding(bottom = 8.dp).graphicsLayer {
         scaleX = 1f - .018f * pressure
         scaleY = scaleX
-    }, color = lerp(c.surface, c.primary, .07f * pressure), shape = RoundedCornerShape(18.dp)) {
-        Column(Modifier.animateContentSize(tween(220))) {
+    }, color = c.surface, shape = RoundedCornerShape(18.dp)) {
+        Column(Modifier.drawBehind {
+            if (pressure > 0f) drawRect(c.primary, alpha = .07f * pressure)
+        }.animateContentSize(tween(220))) {
             Row(Modifier.padding(start = 3.dp, end = 5.dp, top = 7.dp, bottom = 7.dp),
                 verticalAlignment = Alignment.Top) {
                 IconButton(onClick = {
@@ -529,7 +532,7 @@ private fun EntryRow(e: Entry, byTime: Boolean, modifier: Modifier, edit: () -> 
                 }
                 Box(Modifier.size(48.dp).then(expand), contentAlignment = Alignment.Center) {
                     Icon(painterResource(if (long || expanded) R.drawable.ic_down else R.drawable.ic_more),
-                        if (expanded) "Zwiń" else "Rozwiń", Modifier.size(19.dp).rotate(rotation),
+                        if (expanded) "Zwiń" else "Rozwiń", Modifier.size(19.dp).graphicsLayer { rotationZ = rotation },
                         tint = c.onSurfaceVariant)
                 }
             }

@@ -26,7 +26,10 @@ class NavigationTest {
             var node = find(ui.rootInActiveWindow, label)
             // The accessible description can live below the actionable Compose node.
             while (node != null) {
-                if (if (focused) node.isEditable && node.isFocused else node.isClickable) return node
+                // A window transition can invalidate the node between the lookup and the action.
+                if (!node.refresh()) break
+                if (node.isVisibleToUser && node.isEnabled &&
+                    (if (focused) node.isEditable && node.isFocused else node.isClickable)) return node
                 node = node.parent
             }
             SystemClock.sleep(50)
