@@ -3,6 +3,7 @@
 </p>
 <h1 align="center">Osmi</h1>
 <p align="center">Capture a thought. Turn it into a task. Pick when to be reminded.</p>
+<!-- osmi-download:start -->
 <p align="center"><strong>Beta</strong> · Android 9+ · Kotlin · Jetpack Compose · Offline · Polish UI</p>
 
 <p align="center">
@@ -10,6 +11,7 @@
   <br>
   <sub>2.61 MiB · <a href="https://github.com/Svazsty/osmi/releases/tag/v0.1.6-beta">Installation &amp; release notes</a></sub>
 </p>
+<!-- osmi-download:end -->
 
 <p align="center">
   <img src="docs/screenshots/tasks.png" alt="Tasks sorted by priority, light theme" width="38%">
